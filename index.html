@@ -424,9 +424,9 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       name: 'Ukaleq (Uka)',
       tagline: 'Rabbit Beastman Farmer • Kingdom of Eldegreen • Rich World Lore',
       avatar: null,
-      gallery: [],       // Дополнительные арты
-      archive: [],       // Архив
-      descItems: [],     // Карточки: фото + подпись (снизу / сверху / рядом)
+      gallery: [],
+      archive: [],
+      descItems: [],
       personality: DEFAULT_UKA_PERSONALITY,
       scenario: DEFAULT_UKA_SCENARIO,
       firstMessage: '*Start however and with whatever you want*',
@@ -465,7 +465,7 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       chats: {},
       settings: { ...DEFAULT_SETTINGS },
       activeBotId: null,
-      view: 'profile', // 'bots' | 'chats' | 'personas' | 'profile' | 'chat' | 'create'
+      view: 'profile',
       editingBotId: null,
       editingPersonaId: null,
       showPersonaForm: false,
@@ -474,10 +474,10 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       isGenerating: false,
       editingMsgId: null,
       lightboxPhotoId: null,
-      lightboxSection: null, // 'gallery' | 'archive' | 'desc' | null
+      lightboxSection: null,
       translateMode: false,
       isTranslating: false,
-      descLayoutDraft: 'bottom', // 'bottom' | 'top' | 'side'
+      descLayoutDraft: 'bottom',
       descCaptionDraft: '',
     };
 
@@ -492,6 +492,22 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    // Format RP text: ***bold italic***, **bold**, *italic*
+    function formatRPText(text = '') {
+      let html = escapeHtml(text);
+      html = html.replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong class="italic font-semibold text-white">$1</strong>');
+      html = html.replace(/\*\*([\s\S]+?)\*\*/g, '<strong class="font-semibold text-white">$1</strong>');
+      html = html.replace(/\*([^*\n]+?)\*/g, '<em class="italic text-purple-200/95">$1</em>');
+      return html;
+    }
+
+    // Auto-grow textarea height as user types long messages
+    function autoResizeChatInput(el) {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 192) + 'px';
     }
 
     function estimateTokens(text = '') {
@@ -593,7 +609,6 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       updateHeaderAndDrawer();
     }
 
-    // Helper: preserve scroll position of #chat-messages across re-renders
     function renderPreserveChatScroll() {
       const box = document.getElementById('chat-messages');
       const prevTop = box ? box.scrollTop : null;
@@ -604,7 +619,6 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       }
     }
 
-    // Helper: find last model message index
     function getLastModelMsgIndex(msgs) {
       for (let i = msgs.length - 1; i >= 0; i--) {
         if (msgs[i].role === 'model') return i;
@@ -967,7 +981,7 @@ ${bot.exampleDialogue}`;
       render();
     }
 
-    // Description + Photo Cards (caption bottom / top / side)
+    // Description + Photo Cards
     function triggerAddDescPhoto() {
       const layoutEl = document.getElementById('desc-layout-select');
       const capEl = document.getElementById('desc-caption-input');
@@ -986,7 +1000,7 @@ ${bot.exampleDialogue}`;
         id: `desc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         url,
         caption: state.descCaptionDraft || '',
-        layout: state.descLayoutDraft || 'bottom', // 'bottom' | 'top' | 'side'
+        layout: state.descLayoutDraft || 'bottom',
       });
       state.descCaptionDraft = '';
       await saveBot(bot);
@@ -1023,7 +1037,7 @@ ${bot.exampleDialogue}`;
       render();
     }
 
-    // Extra Arts ("Дополнительные арты")
+    // Extra Arts
     async function handleExtraArtsUpload(e) {
       const files = Array.from(e.target.files || []);
       const bot = getActiveBot();
@@ -1061,7 +1075,7 @@ ${bot.exampleDialogue}`;
       render();
     }
 
-    // Archive ("Архив")
+    // Archive
     async function handleArchiveUpload(e) {
       const files = Array.from(e.target.files || []);
       const bot = getActiveBot();
@@ -1114,19 +1128,16 @@ ${bot.exampleDialogue}`;
       renderPreserveChatScroll();
     }
 
-    // Chat Input Keydown: on mobile Enter creates a new line; on desktop Enter sends
+    // Chat Input Keydown
     function handleChatKeydown(event) {
       if (event.key === 'Enter' && !event.shiftKey) {
-        if (isMobileDevice()) {
-          // Allow native newline on mobile keyboards
-          return;
-        }
+        if (isMobileDevice()) return;
         event.preventDefault();
         sendMessage();
       }
     }
 
-    // Chat actions
+    // Send Message
     async function sendMessage() {
       const bot = getActiveBot();
       const input = document.getElementById('chat-input');
@@ -1134,7 +1145,6 @@ ${bot.exampleDialogue}`;
       if (!bot || state.isGenerating) return;
       if (!text && state.pendingImages.length === 0) return;
 
-      // Clear old translations & reset translateMode when a new user + AI exchange happens
       const msgs = (state.chats[bot.id] || []).map((m) => {
         if (m.translatedText) {
           const copy = { ...m };
@@ -1173,6 +1183,46 @@ ${bot.exampleDialogue}`;
       } finally {
         state.isGenerating = false;
         render();
+        scrollToChatBottom();
+      }
+    }
+
+    // Continue unfinished AI response
+    async function continueGeneration() {
+      const bot = getActiveBot();
+      if (!bot || state.isGenerating) return;
+      const msgs = state.chats[bot.id] || [];
+      const lastIdx = getLastModelMsgIndex(msgs);
+      if (lastIdx === -1) return;
+
+      const targetMsg = msgs[lastIdx];
+      state.isGenerating = true;
+      renderPreserveChatScroll();
+      scrollToChatBottom();
+
+      try {
+        const continuePrompt = {
+          role: 'user',
+          text: 'Continue directly from where your last message ended. Do not repeat what you already wrote. Keep the same tone, language, and third-person perspective.',
+          images: [],
+        };
+        const continuation = await callGeminiAPI(bot, [...msgs, continuePrompt]);
+        const separator = targetMsg.text && !/\s$/.test(targetMsg.text) ? ' ' : '';
+        const updated = {
+          ...targetMsg,
+          text: targetMsg.text + separator + continuation.trimStart(),
+          timestamp: Date.now(),
+        };
+        delete updated.translatedText;
+        msgs[lastIdx] = updated;
+        state.translateMode = false;
+        await saveMessages(bot.id, msgs);
+        showToast('Ответ продолжен');
+      } catch (err) {
+        showToast('Ошибка продолжения: ' + err.message, 'error');
+      } finally {
+        state.isGenerating = false;
+        renderPreserveChatScroll();
         scrollToChatBottom();
       }
     }
@@ -1324,7 +1374,7 @@ ${bot.exampleDialogue}`;
       render();
     }
 
-    // Translate ONLY the latest AI message; older messages always stay in original
+    // Translate ONLY the latest AI message
     async function toggleChatTranslation() {
       const bot = getActiveBot();
       if (!bot || state.isTranslating) return;
@@ -1343,7 +1393,6 @@ ${bot.exampleDialogue}`;
         return;
       }
 
-      // Ensure older messages have no saved translation
       for (let i = 0; i < msgs.length; i++) {
         if (i !== lastIdx && msgs[i].translatedText) {
           delete msgs[i].translatedText;
@@ -1710,7 +1759,7 @@ ${bot.exampleDialogue}`;
               </div>
             </div>
 
-            <!-- COMBINED BLOCK: Описание персонажа + Фото с подписью (снизу / сверху / рядом) -->
+            <!-- COMBINED BLOCK -->
             <section class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-5">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1743,29 +1792,18 @@ ${bot.exampleDialogue}`;
                           </select>
                           <button onclick="deleteDescItem('${item.id}')" class="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-[11px]">🗑 Удалить</button>
                         </div>
-
                         <div class="${isSide ? 'flex flex-col sm:flex-row gap-4 items-start' : 'flex flex-col gap-3'}">
-                          ${isTop ? `
-                            <textarea rows="2" oninput="updateDescItemCaption('${item.id}', this.value)" placeholder="Надпись сверху..." class="w-full rounded-xl bg-black/40 border border-white/10 p-3 text-sm text-zinc-200 focus:outline-none focus:border-purple-500">${escapeHtml(item.caption || '')}</textarea>
-                          ` : ''}
-
+                          ${isTop ? `<textarea rows="2" oninput="updateDescItemCaption('${item.id}', this.value)" placeholder="Надпись сверху..." class="w-full rounded-xl bg-black/40 border border-white/10 p-3 text-sm text-zinc-200 focus:outline-none focus:border-purple-500">${escapeHtml(item.caption || '')}</textarea>` : ''}
                           <div class="${isSide ? 'w-full sm:w-56 shrink-0' : 'w-full'} overflow-hidden rounded-xl border border-white/10 bg-black/40">
                             <img src="${item.url}" onclick="openLightbox('${item.url}', '${item.id}', 'desc')" class="w-full ${isSide ? 'h-64 object-cover' : 'max-h-[480px] object-contain mx-auto'} cursor-pointer" />
                           </div>
-
-                          ${!isTop ? `
-                            <textarea rows="${isSide ? '6' : '2'}" oninput="updateDescItemCaption('${item.id}', this.value)" placeholder="${isSide ? 'Надпись рядом с фото...' : 'Надпись снизу...'}" class="flex-1 w-full rounded-xl bg-black/40 border border-white/10 p-3 text-sm text-zinc-200 focus:outline-none focus:border-purple-500">${escapeHtml(item.caption || '')}</textarea>
-                          ` : ''}
+                          ${!isTop ? `<textarea rows="${isSide ? '6' : '2'}" oninput="updateDescItemCaption('${item.id}', this.value)" placeholder="${isSide ? 'Надпись рядом с фото...' : 'Надпись снизу...'}" class="flex-1 w-full rounded-xl bg-black/40 border border-white/10 p-3 text-sm text-zinc-200 focus:outline-none focus:border-purple-500">${escapeHtml(item.caption || '')}</textarea>` : ''}
                         </div>
                       </div>
                     `;
                   }).join('')}
                 </div>
-              ` : `
-                <div class="rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-zinc-500">
-                  Пока нет карточек с фото в описании — выберите расположение надписи и нажмите «+ Добавить фото».
-                </div>
-              `}
+              ` : `<div class="rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-zinc-500">Пока нет карточек с фото в описании — выберите расположение надписи и нажмите «+ Добавить фото».</div>`}
 
               <div class="pt-4 border-t border-white/10 space-y-2">
                 <h3 class="text-sm font-semibold text-purple-200">Основная характеристика</h3>
@@ -1773,7 +1811,7 @@ ${bot.exampleDialogue}`;
               </div>
             </section>
 
-            <!-- SEPARATE BLOCK 1: Дополнительные арты -->
+            <!-- Дополнительные арты -->
             <section class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1798,7 +1836,7 @@ ${bot.exampleDialogue}`;
               ` : `<div class="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">Здесь пока нет дополнительных артов.</div>`}
             </section>
 
-            <!-- SEPARATE BLOCK 2: Архив -->
+            <!-- Архив -->
             <section class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1881,7 +1919,8 @@ ${bot.exampleDialogue}`;
               ${msgs.map((m, idx) => {
                 const isUser = m.role === 'user';
                 const isEd = state.editingMsgId === m.id;
-                const showTranslated = state.translateMode && !isUser && idx === lastModelIdx && m.translatedText;
+                const isLastModel = !isUser && idx === lastModelIdx;
+                const showTranslated = state.translateMode && isLastModel && m.translatedText;
                 return `
                   <div class="flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}">
                     <div class="w-9 h-9 rounded-xl overflow-hidden shrink-0 border border-white/10 flex items-center justify-center ${isUser ? 'bg-purple-600/30' : 'bg-zinc-900'}">
@@ -1901,13 +1940,14 @@ ${bot.exampleDialogue}`;
                                 <button onclick="saveEditMessage('${m.id}')" class="px-3 py-1 rounded-lg bg-purple-600 text-xs text-white font-medium">Сохранить</button>
                               </div>
                             </div>`
-                          : `<div class="whitespace-pre-wrap">${escapeHtml(showTranslated ? m.translatedText : m.text)}</div>`}
+                          : `<div class="whitespace-pre-wrap">${formatRPText(showTranslated ? m.translatedText : m.text)}</div>`}
                       </div>
                       ${!isEd ? `
-                        <div class="flex items-center gap-1 mt-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                        <div class="flex items-center flex-wrap gap-1 mt-1 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition">
                           <button onclick="startEditMessage('${m.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white text-xs" title="Изменить">✎</button>
                           ${!isUser ? `<button onclick="regenerateMessage('${m.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-purple-300 text-xs" title="Перегенерировать">↻</button>` : ''}
                           <button onclick="deleteMessage('${m.id}')" class="p-1.5 rounded-lg hover:bg-red-500/20 text-zinc-400 hover:text-red-400 text-xs" title="Удалить">🗑</button>
+                          ${isLastModel && !state.isGenerating ? `<button onclick="continueGeneration()" class="ml-1 px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/35 border border-purple-500/30 text-purple-200 text-[11px] font-medium" title="Продолжить генерацию ответа">➔ Продолжить</button>` : ''}
                         </div>` : ''}
                     </div>
                   </div>`;
@@ -1928,7 +1968,7 @@ ${bot.exampleDialogue}`;
                 </div>` : ''}
               <div class="flex items-end gap-2">
                 <button onclick="document.getElementById('file-chat-img').click()" class="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 shrink-0" title="Прикрепить фото в чат">🖼</button>
-                <textarea id="chat-input" rows="1" onkeydown="handleChatKeydown(event)" placeholder="Напишите действие или реплику..." class="flex-1 max-h-36 min-h-[46px] rounded-xl bg-black/40 border border-white/10 focus:border-purple-500/60 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none resize-none"></textarea>
+                <textarea id="chat-input" rows="1" oninput="autoResizeChatInput(this)" onkeydown="handleChatKeydown(event)" placeholder="Напишите действие или реплику..." class="flex-1 max-h-48 min-h-[46px] overflow-y-auto rounded-xl bg-black/40 border border-white/10 focus:border-purple-500/60 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none resize-none leading-relaxed"></textarea>
                 <button onclick="sendMessage()" class="p-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white shrink-0 font-bold">➤</button>
               </div>
             </div>
