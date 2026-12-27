@@ -385,7 +385,7 @@ Name: Celeste
 Age: 33
 Race: Slug beastman
 Gender: Female
-Weight: 181
+Height: 181
 Weight: 120
 Characteristics: Morgan Morded's shadow. She deeply mutated by the magical "Original Shadow." A master assassin and spy. Undercover, Celeste appears in Eldegreen under the name Selena and poses as a "wandering apothecary" or "marsh herbalist."
 Apparence: Despite her origins, Celeste has a greenish outer layer of skin like a slug, but her internal organs and flesh are like those of a human woman. Due to a mutation, she can secrete poison from her skin. Celeste has an incredibly large fat ass and hips, enormous breasts, green human eyes, and a pair of whiskers on her forehead and near her mouth. She usually wears baggy black hooded cloaks and bags to avoid attracting attention.
@@ -457,14 +457,16 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
     };
 
     // =========================================================================
-    // APP STATE
+    // APP STATE (Supports multiple chats / branches per bot)
     // =========================================================================
     let state = {
       bots: [],
       personas: [],
       chats: {},
+      chatMeta: {},
       settings: { ...DEFAULT_SETTINGS },
       activeBotId: null,
+      activeChatId: null,
       view: 'profile',
       editingBotId: null,
       editingPersonaId: null,
@@ -481,6 +483,35 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       descCaptionDraft: '',
     };
 
+    function getBotIdFromChatKey(chatKey) {
+      if (state.chatMeta[chatKey]?.botId) return state.chatMeta[chatKey].botId;
+      const sep = chatKey.indexOf('::');
+      return sep >= 0 ? chatKey.slice(0, sep) : chatKey;
+    }
+
+    function getChatsForBot(botId) {
+      return Object.keys(state.chats)
+        .filter((k) => getBotIdFromChatKey(k) === botId && Array.isArray(state.chats[k]) && state.chats[k].length > 0)
+        .map((k) => {
+          const msgs = state.chats[k];
+          const last = msgs[msgs.length - 1];
+          const meta = state.chatMeta[k] || {};
+          return {
+            chatId: k,
+            botId,
+            title: meta.title || (k === botId ? 'Основной чат' : 'Ветка'),
+            count: msgs.length,
+            last,
+            updatedAt: meta.updatedAt || last?.timestamp || 0,
+          };
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+
+    function getTotalMessagesForBot(botId) {
+      return getChatsForBot(botId).reduce((acc, c) => acc + c.count, 0);
+    }
+
     function isMobileDevice() {
       return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
              (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -494,7 +525,6 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
         .replace(/"/g, '&quot;');
     }
 
-    // Format RP text: ***bold italic***, **bold**, *italic*
     function formatRPText(text = '') {
       let html = escapeHtml(text);
       html = html.replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong class="italic font-semibold text-white">$1</strong>');
@@ -503,7 +533,6 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       return html;
     }
 
-    // Auto-grow textarea height as user types long messages
     function autoResizeChatInput(el) {
       if (!el) return;
       el.style.height = 'auto';
@@ -577,13 +606,20 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       return state.personas.find((p) => p.id === state.settings.activePersonaId) || state.personas[0] || null;
     }
 
+    function getActiveChatKey() {
+      const bot = getActiveBot();
+      if (!bot) return null;
+      return state.activeChatId || bot.id;
+    }
+
     function getTokenStats(bot) {
       if (!bot) return { permanent: 0, persona: 0, memory: 0, chat: 0, total: 0 };
       const persona = getActivePersona();
       const permanent = estimateTokens(bot.personality) + estimateTokens(bot.scenario) + estimateTokens(bot.exampleDialogue);
       const personaT = persona ? estimateTokens(persona.name) + estimateTokens(persona.description) + estimateTokens(persona.lore) : 0;
       const memory = estimateTokens(bot.memory || '');
-      const msgs = (state.chats[bot.id] || []).slice(-state.settings.contextMessageLimit);
+      const chatKey = getActiveChatKey();
+      const msgs = (state.chats[chatKey] || []).slice(-state.settings.contextMessageLimit);
       const chat = msgs.reduce((acc, m) => acc + estimateTokens(m.text), 0);
       return { permanent, persona: personaT, memory, chat, total: permanent + personaT + memory + chat };
     }
@@ -598,9 +634,18 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       await dbPut(STORE_BOTS, bot);
     }
 
-    async function saveMessages(botId, messages) {
-      state.chats[botId] = messages;
-      await dbPut(STORE_CHATS, { botId, messages });
+    async function saveMessages(chatKey, messages, botIdOverride = null, titleOverride = null) {
+      const botId = botIdOverride || getBotIdFromChatKey(chatKey);
+      const existingMeta = state.chatMeta[chatKey] || {};
+      const meta = {
+        botId,
+        title: titleOverride || existingMeta.title || (chatKey === botId ? 'Основной чат' : 'Чат'),
+        createdAt: existingMeta.createdAt || Date.now(),
+        updatedAt: Date.now(),
+      };
+      state.chats[chatKey] = messages;
+      state.chatMeta[chatKey] = meta;
+      await dbPut(STORE_CHATS, { botId: chatKey, messages, meta });
     }
 
     async function saveSettings(patch) {
@@ -632,11 +677,12 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
     async function exportBackup() {
       try {
         const backup = {
-          version: 1,
+          version: 2,
           exportedAt: new Date().toISOString(),
           bots: state.bots,
           personas: state.personas,
           chats: state.chats,
+          chatMeta: state.chatMeta,
           settings: state.settings,
         };
         const json = JSON.stringify(backup);
@@ -691,21 +737,23 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
 
         await dbClear(STORE_CHATS);
         state.chats = {};
+        state.chatMeta = data.chatMeta && typeof data.chatMeta === 'object' ? { ...data.chatMeta } : {};
         let importedChatsCount = 0;
 
         if (Array.isArray(data.chats)) {
           for (const item of data.chats) {
             if (item && item.botId && Array.isArray(item.messages) && item.messages.length > 0) {
               state.chats[item.botId] = item.messages;
-              await dbPut(STORE_CHATS, { botId: item.botId, messages: item.messages });
+              if (item.meta) state.chatMeta[item.botId] = item.meta;
+              await dbPut(STORE_CHATS, { botId: item.botId, messages: item.messages, meta: state.chatMeta[item.botId] });
               importedChatsCount++;
             }
           }
         } else if (data.chats && typeof data.chats === 'object') {
-          for (const [botId, messages] of Object.entries(data.chats)) {
+          for (const [chatKey, messages] of Object.entries(data.chats)) {
             if (Array.isArray(messages) && messages.length > 0) {
-              state.chats[botId] = messages;
-              await dbPut(STORE_CHATS, { botId, messages });
+              state.chats[chatKey] = messages;
+              await dbPut(STORE_CHATS, { botId: chatKey, messages, meta: state.chatMeta[chatKey] });
               importedChatsCount++;
             }
           }
@@ -728,7 +776,7 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
     }
 
     // =========================================================================
-    // GEMINI API
+    // GEMINI API (Mandatory italic formatting + OOC understanding)
     // =========================================================================
     function buildSystemPrompt(bot, persona, soften) {
       const safety = soften
@@ -752,6 +800,17 @@ LANGUAGE & PERSPECTIVE:
 - Never speak or act for the user's character unless naturally prompted.
 - Stay strictly faithful to the world lore, character appearances, heights, personalities, and relationships below.
 
+OOC (OUT OF CHARACTER) RULE:
+- Understand that text inside \`(OOC: ...)\`, \`((...))\`, \`[OOC: ...]\`, or labeled \`OOC:\` / \`ООС:\` is the **user speaking directly to you outside the roleplay** (questions, corrections, plot directions, tone adjustments, or pacing notes).
+- Never treat OOC text as something spoken or done by the user's in-story character.
+- If the message is purely OOC, reply clearly and concisely **out of character** using \`((OOC: ...))\` in the same language the user used (e.g., Russian or English).
+- If the message mixes OOC directions with in-character roleplay, follow the OOC instructions silently (or acknowledge them briefly in \`((OOC: ...))\`) and continue the story in-character.
+
+MANDATORY FORMATTING RULE (STRICT):
+- Even if the example dialogue below does not use asterisks, you MUST ALWAYS wrap ALL narration, physical actions, environmental descriptions, and internal thoughts in *single asterisks* (e.g., *She paused by the doorway, her ears twitching nervously as the warm scent of baked bread drifted out.*).
+- Keep spoken dialogue in regular double quotes WITHOUT asterisks (e.g., "Are you sure about this?").
+- Every single in-character response MUST follow this *action/narration* + "dialogue" style.
+
 ${safety}
 ${personaBlock}
 === CHARACTER & WORLD DEFINITIONS ===
@@ -763,7 +822,7 @@ ${bot.scenario}
 === CHAT MEMORY / SUMMARY ===
 ${bot.memory || 'No summary saved yet.'}
 
-=== EXAMPLE DIALOGUE (STYLE REFERENCE) ===
+=== EXAMPLE DIALOGUE (STYLE REFERENCE ONLY — REMEMBER TO USE *ASTERISKS* FOR NARRATION) ===
 ${bot.exampleDialogue}`;
     }
 
@@ -790,7 +849,7 @@ ${bot.exampleDialogue}`;
       });
 
       if (contents.length === 0) {
-        contents.push({ role: 'user', parts: [{ text: 'Begin the roleplay in third-person English.' }] });
+        contents.push({ role: 'user', parts: [{ text: 'Begin the roleplay in third-person English with *asterisks* for narration.' }] });
       }
 
       const threshold = state.settings.softenCensorship ? 'BLOCK_NONE' : 'BLOCK_MEDIUM_AND_ABOVE';
@@ -838,20 +897,72 @@ ${bot.exampleDialogue}`;
       render();
     }
 
-    async function openChat(botId) {
+    async function openChat(botId, chatKey = null) {
       state.activeBotId = botId;
       state.translateMode = false;
-      const bot = getActiveBot();
-      if (!state.chats[botId] || state.chats[botId].length === 0) {
-        await saveMessages(botId, [{
+      const bot = state.bots.find((b) => b.id === botId) || getActiveBot();
+      if (!bot) return;
+
+      let targetKey = chatKey;
+      if (!targetKey) {
+        const existing = getChatsForBot(botId);
+        targetKey = existing.length ? existing[0].chatId : botId;
+      }
+      state.activeChatId = targetKey;
+
+      if (!state.chats[targetKey] || state.chats[targetKey].length === 0) {
+        await saveMessages(targetKey, [{
           id: `msg-${Date.now()}`,
           role: 'model',
           text: bot.firstMessage || '*Start however and with whatever you want*',
           images: [],
           timestamp: Date.now(),
-        }]);
+        }], botId, targetKey === botId ? 'Основной чат' : `Чат ${getChatsForBot(botId).length + 1}`);
       }
       state.view = 'chat';
+      render();
+      scrollToChatBottom();
+    }
+
+    async function startNewChat(botId) {
+      const bot = state.bots.find((b) => b.id === botId) || getActiveBot();
+      if (!bot) return;
+      const existing = getChatsForBot(botId);
+      const newChatId = `${botId}::chat-${Date.now()}`;
+      const title = `Чат №${existing.length + 1}`;
+      await saveMessages(newChatId, [{
+        id: `msg-${Date.now()}`,
+        role: 'model',
+        text: bot.firstMessage || '*Start however and with whatever you want*',
+        images: [],
+        timestamp: Date.now(),
+      }], botId, title);
+      state.activeBotId = botId;
+      state.activeChatId = newChatId;
+      state.translateMode = false;
+      state.view = 'chat';
+      showToast(`Создан новый чат: ${title}`);
+      render();
+      scrollToChatBottom();
+    }
+
+    async function branchCurrentChat() {
+      const bot = getActiveBot();
+      const chatKey = getActiveChatKey();
+      if (!bot || !chatKey) return;
+      const msgs = state.chats[chatKey] || [];
+      if (!msgs.length) return;
+      const existing = getChatsForBot(bot.id);
+      const newChatId = `${bot.id}::branch-${Date.now()}`;
+      const title = `Ветка №${existing.length + 1}`;
+      const cloned = msgs.map((m) => ({
+        ...m,
+        images: Array.isArray(m.images) ? [...m.images] : [],
+      }));
+      await saveMessages(newChatId, cloned, bot.id, title);
+      state.activeChatId = newChatId;
+      state.translateMode = false;
+      showToast(`Создано разветвление: ${title}`);
       render();
       scrollToChatBottom();
     }
@@ -922,7 +1033,8 @@ ${bot.exampleDialogue}`;
 
     async function autoSummarizeMemory() {
       const bot = getActiveBot();
-      const msgs = state.chats[bot.id] || [];
+      const chatKey = getActiveChatKey();
+      const msgs = state.chats[chatKey] || [];
       if (!bot || msgs.length < 2) {
         showToast('Недостаточно сообщений для сводки', 'error');
         return;
@@ -1140,12 +1252,13 @@ ${bot.exampleDialogue}`;
     // Send Message
     async function sendMessage() {
       const bot = getActiveBot();
+      const chatKey = getActiveChatKey();
       const input = document.getElementById('chat-input');
       const text = input ? input.value.trim() : '';
-      if (!bot || state.isGenerating) return;
+      if (!bot || !chatKey || state.isGenerating) return;
       if (!text && state.pendingImages.length === 0) return;
 
-      const msgs = (state.chats[bot.id] || []).map((m) => {
+      const msgs = (state.chats[chatKey] || []).map((m) => {
         if (m.translatedText) {
           const copy = { ...m };
           delete copy.translatedText;
@@ -1164,20 +1277,20 @@ ${bot.exampleDialogue}`;
       };
       state.pendingImages = [];
       const next = [...msgs, userMsg];
-      await saveMessages(bot.id, next);
+      await saveMessages(chatKey, next, bot.id);
       state.isGenerating = true;
       render();
       scrollToChatBottom();
 
       try {
         const reply = await callGeminiAPI(bot, next);
-        await saveMessages(bot.id, [...next, {
+        await saveMessages(chatKey, [...next, {
           id: `msg-${Date.now() + 1}`,
           role: 'model',
           text: reply,
           images: [],
           timestamp: Date.now(),
-        }]);
+        }], bot.id);
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -1190,8 +1303,9 @@ ${bot.exampleDialogue}`;
     // Continue unfinished AI response
     async function continueGeneration() {
       const bot = getActiveBot();
-      if (!bot || state.isGenerating) return;
-      const msgs = state.chats[bot.id] || [];
+      const chatKey = getActiveChatKey();
+      if (!bot || !chatKey || state.isGenerating) return;
+      const msgs = state.chats[chatKey] || [];
       const lastIdx = getLastModelMsgIndex(msgs);
       if (lastIdx === -1) return;
 
@@ -1203,7 +1317,7 @@ ${bot.exampleDialogue}`;
       try {
         const continuePrompt = {
           role: 'user',
-          text: 'Continue directly from where your last message ended. Do not repeat what you already wrote. Keep the same tone, language, and third-person perspective.',
+          text: 'Continue directly from where your last message ended. Do not repeat what you already wrote. Keep the same tone, language, third-person perspective, and *asterisks* for narration.',
           images: [],
         };
         const continuation = await callGeminiAPI(bot, [...msgs, continuePrompt]);
@@ -1216,7 +1330,7 @@ ${bot.exampleDialogue}`;
         delete updated.translatedText;
         msgs[lastIdx] = updated;
         state.translateMode = false;
-        await saveMessages(bot.id, msgs);
+        await saveMessages(chatKey, msgs, bot.id);
         showToast('Ответ продолжен');
       } catch (err) {
         showToast('Ошибка продолжения: ' + err.message, 'error');
@@ -1229,8 +1343,9 @@ ${bot.exampleDialogue}`;
 
     async function regenerateMessage(msgId) {
       const bot = getActiveBot();
-      if (!bot || state.isGenerating) return;
-      const msgs = state.chats[bot.id] || [];
+      const chatKey = getActiveChatKey();
+      if (!bot || !chatKey || state.isGenerating) return;
+      const msgs = state.chats[chatKey] || [];
       const idx = msgs.findIndex((m) => m.id === msgId);
       if (idx === -1) return;
 
@@ -1242,7 +1357,7 @@ ${bot.exampleDialogue}`;
         delete updated.translatedText;
         msgs[idx] = updated;
         state.translateMode = false;
-        await saveMessages(bot.id, msgs);
+        await saveMessages(chatKey, msgs, bot.id);
         showToast('Сообщение перегенерировано');
       } catch (err) {
         showToast(err.message, 'error');
@@ -1254,15 +1369,18 @@ ${bot.exampleDialogue}`;
 
     async function deleteMessage(msgId) {
       const bot = getActiveBot();
-      if (!bot) return;
-      const next = (state.chats[bot.id] || []).filter((m) => m.id !== msgId);
-      await saveMessages(bot.id, next);
+      const chatKey = getActiveChatKey();
+      if (!bot || !chatKey) return;
+      const next = (state.chats[chatKey] || []).filter((m) => m.id !== msgId);
+      await saveMessages(chatKey, next, bot.id);
       renderPreserveChatScroll();
     }
 
-    async function deleteChat(botId) {
-      await dbDelete(STORE_CHATS, botId);
-      delete state.chats[botId];
+    async function deleteChat(chatKey) {
+      await dbDelete(STORE_CHATS, chatKey);
+      delete state.chats[chatKey];
+      delete state.chatMeta[chatKey];
+      if (state.activeChatId === chatKey) state.activeChatId = null;
       showToast('Чат удалён');
       render();
     }
@@ -1277,15 +1395,16 @@ ${bot.exampleDialogue}`;
     }
     async function saveEditMessage(msgId) {
       const bot = getActiveBot();
+      const chatKey = getActiveChatKey();
       const ta = document.getElementById(`edit-ta-${msgId}`);
-      if (!bot || !ta) return;
-      const next = (state.chats[bot.id] || []).map((m) => {
+      if (!bot || !chatKey || !ta) return;
+      const next = (state.chats[chatKey] || []).map((m) => {
         if (m.id !== msgId) return m;
         const updated = { ...m, text: ta.value };
         delete updated.translatedText;
         return updated;
       });
-      await saveMessages(bot.id, next);
+      await saveMessages(chatKey, next, bot.id);
       state.editingMsgId = null;
       showToast('Сообщение изменено');
       renderPreserveChatScroll();
@@ -1346,11 +1465,16 @@ ${bot.exampleDialogue}`;
         return showToast('Нельзя удалить последнего бота', 'error');
       }
       await dbDelete(STORE_BOTS, id);
-      await dbDelete(STORE_CHATS, id);
+      const relatedKeys = Object.keys(state.chats).filter((k) => getBotIdFromChatKey(k) === id);
+      for (const k of relatedKeys) {
+        await dbDelete(STORE_CHATS, k);
+        delete state.chats[k];
+        delete state.chatMeta[k];
+      }
       state.bots = state.bots.filter((b) => b.id !== id);
-      delete state.chats[id];
       if (state.activeBotId === id) {
         state.activeBotId = state.bots[0].id;
+        state.activeChatId = null;
       }
       if (state.view === 'profile' || state.view === 'chat') {
         state.view = 'bots';
@@ -1377,7 +1501,8 @@ ${bot.exampleDialogue}`;
     // Translate ONLY the latest AI message
     async function toggleChatTranslation() {
       const bot = getActiveBot();
-      if (!bot || state.isTranslating) return;
+      const chatKey = getActiveChatKey();
+      if (!bot || !chatKey || state.isTranslating) return;
 
       if (state.translateMode) {
         state.translateMode = false;
@@ -1386,7 +1511,7 @@ ${bot.exampleDialogue}`;
         return;
       }
 
-      const msgs = state.chats[bot.id] || [];
+      const msgs = state.chats[chatKey] || [];
       const lastIdx = getLastModelMsgIndex(msgs);
       if (lastIdx === -1) {
         showToast('Нет сообщений ИИ для перевода', 'error');
@@ -1403,7 +1528,7 @@ ${bot.exampleDialogue}`;
       state.translateMode = true;
 
       if (targetMsg.translatedText) {
-        await saveMessages(bot.id, msgs);
+        await saveMessages(chatKey, msgs, bot.id);
         renderPreserveChatScroll();
         showToast('Переведено последнее сообщение');
         return;
@@ -1428,7 +1553,7 @@ ${bot.exampleDialogue}`;
           const tr = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
           if (tr) targetMsg.translatedText = tr;
         }
-        await saveMessages(bot.id, msgs);
+        await saveMessages(chatKey, msgs, bot.id);
         showToast('Последнее сообщение переведено на русский');
       } catch (e) {
         state.translateMode = false;
@@ -1483,7 +1608,7 @@ ${bot.exampleDialogue}`;
     // HEADER & DRAWER SYNC
     // =========================================================================
     function updateHeaderAndDrawer() {
-      const savedCount = state.bots.filter((b) => (state.chats[b.id] || []).length > 0).length;
+      const savedCount = Object.keys(state.chats).filter((k) => (state.chats[k] || []).length > 0 && state.bots.some((b) => b.id === getBotIdFromChatKey(k))).length;
       document.getElementById('nav-chats-count').textContent = savedCount;
 
       ['bots', 'chats', 'personas'].forEach((k) => {
@@ -1555,7 +1680,9 @@ ${bot.exampleDialogue}`;
               <button onclick="openCreateBot()" class="self-start sm:self-auto px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm">+ Новый персонаж</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              ${state.bots.map((b) => `
+              ${state.bots.map((b) => {
+                const botChats = getChatsForBot(b.id);
+                return `
                 <div onclick="openProfile('${b.id}')" class="group cursor-pointer rounded-2xl overflow-hidden bg-[#151122] border border-white/10 hover:border-purple-500/50 transition shadow-xl flex flex-col">
                   <div class="relative h-64 bg-gradient-to-br from-purple-950/60 to-zinc-900 overflow-hidden">
                     ${b.avatar
@@ -1571,35 +1698,46 @@ ${bot.exampleDialogue}`;
                     </div>
                   </div>
                   <div class="p-4 flex items-center justify-between gap-2 mt-auto">
-                    <span class="text-xs text-zinc-400">Сообщений: ${(state.chats[b.id] || []).length}</span>
+                    <span class="text-xs text-zinc-400">Чатов: ${botChats.length} • Сообщ.: ${getTotalMessagesForBot(b.id)}</span>
                     <div class="flex items-center gap-1.5">
                       ${state.bots.length > 1 ? `<button onclick="event.stopPropagation(); deleteBot('${b.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs" title="Удалить бота">🗑</button>` : ''}
                       <button onclick="event.stopPropagation(); openChat('${b.id}')" class="px-3.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium">Открыть чат</button>
                     </div>
                   </div>
-                </div>
-              `).join('')}
+                </div>`;
+              }).join('')}
             </div>
           </div>`;
         return;
       }
 
       if (state.view === 'chats') {
-        const list = state.bots
-          .map((b) => {
-            const msgs = state.chats[b.id] || [];
+        const list = Object.keys(state.chats)
+          .map((chatKey) => {
+            const msgs = state.chats[chatKey] || [];
             if (!msgs.length) return null;
-            return { bot: b, count: msgs.length, last: msgs[msgs.length - 1] };
+            const botId = getBotIdFromChatKey(chatKey);
+            const b = state.bots.find((x) => x.id === botId);
+            if (!b) return null;
+            const meta = state.chatMeta[chatKey] || {};
+            return {
+              chatKey,
+              bot: b,
+              title: meta.title || (chatKey === botId ? 'Основной чат' : 'Ветка'),
+              count: msgs.length,
+              last: msgs[msgs.length - 1],
+              updatedAt: meta.updatedAt || msgs[msgs.length - 1]?.timestamp || 0,
+            };
           })
           .filter(Boolean)
-          .sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
+          .sort((a, b) => b.updatedAt - a.updatedAt);
 
         const persona = getActivePersona();
         root.innerHTML = `
           <div class="space-y-6">
             <div>
               <h1 class="text-2xl font-bold text-white">Сохранённые чаты</h1>
-              <p class="text-sm text-zinc-400">История всех переписок сохраняется автоматически вместе с памятью и вложениями</p>
+              <p class="text-sm text-zinc-400">Все чаты и разветвления сохраняются автоматически вместе с памятью и вложениями</p>
             </div>
             ${list.length === 0 ? `
               <div class="rounded-3xl bg-[#151122] border border-white/10 p-12 text-center space-y-2">
@@ -1607,14 +1745,17 @@ ${bot.exampleDialogue}`;
                 <p class="text-sm text-zinc-400">Зайдите в «Мои боты» и нажмите «Начать чат».</p>
               </div>` : `
               <div class="grid grid-cols-1 gap-4">
-                ${list.map(({ bot: b, count, last }) => `
-                  <div onclick="openChat('${b.id}')" class="cursor-pointer rounded-2xl bg-[#151122] border border-white/10 hover:border-purple-500/50 p-4 md:p-5 flex flex-col sm:flex-row sm:items-center gap-4 transition shadow-lg">
+                ${list.map(({ chatKey, bot: b, title, count, last }) => `
+                  <div onclick="openChat('${b.id}', '${chatKey}')" class="cursor-pointer rounded-2xl bg-[#151122] border border-white/10 hover:border-purple-500/50 p-4 md:p-5 flex flex-col sm:flex-row sm:items-center gap-4 transition shadow-lg">
                     <div class="w-16 h-16 rounded-2xl overflow-hidden bg-purple-950 border border-white/10 shrink-0 flex items-center justify-center">
                       ${b.avatar ? `<img src="${b.avatar}" class="w-full h-full object-cover" />` : `<span class="text-2xl">🤖</span>`}
                     </div>
                     <div class="flex-1 min-w-0 space-y-1">
-                      <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-lg font-bold text-white truncate">${escapeHtml(b.name)}</h3>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <h3 class="text-lg font-bold text-white truncate">${escapeHtml(b.name)}</h3>
+                          <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300 shrink-0">${escapeHtml(title)}</span>
+                        </div>
                         <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-200">${count} сообщ.</span>
                       </div>
                       <p class="text-sm text-zinc-400 line-clamp-2"><span class="text-zinc-300 font-medium">${last.role === 'user' ? escapeHtml(persona?.name || 'Вы') : escapeHtml(b.name)}:</span> ${escapeHtml(last.text || '[Изображение]')}</p>
@@ -1622,8 +1763,8 @@ ${bot.exampleDialogue}`;
                     </div>
                     <div class="flex gap-2 shrink-0">
                       <button onclick="event.stopPropagation(); openProfile('${b.id}')" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs">Профиль</button>
-                      <button onclick="event.stopPropagation(); openChat('${b.id}')" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs text-white font-semibold">Продолжить</button>
-                      <button onclick="event.stopPropagation(); deleteChat('${b.id}')" class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs" title="Удалить чат">🗑</button>
+                      <button onclick="event.stopPropagation(); openChat('${b.id}', '${chatKey}')" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs text-white font-semibold">Продолжить</button>
+                      <button onclick="event.stopPropagation(); deleteChat('${chatKey}')" class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs" title="Удалить чат">🗑</button>
                     </div>
                   </div>
                 `).join('')}
@@ -1709,6 +1850,7 @@ ${bot.exampleDialogue}`;
       }
 
       if (state.view === 'profile' && bot) {
+        const botChats = getChatsForBot(bot.id);
         const t = getTokenStats(bot);
         const descItems = Array.isArray(bot.descItems) ? bot.descItems : [];
         const extraArts = Array.isArray(bot.gallery) ? bot.gallery : [];
@@ -1745,15 +1887,16 @@ ${bot.exampleDialogue}`;
                   </div>
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Всего токенов</div><div class="text-lg font-semibold text-purple-300">~${t.total}</div></div>
-                    <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Сообщений</div><div class="text-lg font-semibold text-white">${(state.chats[bot.id] || []).length}</div></div>
+                    <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Чатов с ботом</div><div class="text-lg font-semibold text-white">${botChats.length}</div></div>
                     <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Арты / Архив</div><div class="text-lg font-semibold text-white">${extraArts.length} / ${archiveItems.length}</div></div>
                     <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Цензура</div><div class="text-sm font-semibold mt-1 text-emerald-300">${state.settings.softenCensorship ? 'Смягчена' : 'Строгая'}</div></div>
                   </div>
                 </div>
                 <div class="flex flex-wrap gap-3">
                   <button onclick="openChat('${bot.id}')" class="px-7 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white font-semibold shadow-xl shadow-purple-900/40">
-                    ${(state.chats[bot.id] || []).length > 0 ? 'Продолжить чат' : 'Начать чат'}
+                    ${botChats.length > 0 ? 'Продолжить чат' : 'Начать чат'}
                   </button>
+                  <button onclick="startNewChat('${bot.id}')" class="px-4 py-3 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-sm font-medium">+ Новый чат</button>
                   <button onclick="openMemoryModal()" class="px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm">🧠 Сводка памяти</button>
                 </div>
               </div>
@@ -1881,7 +2024,9 @@ ${bot.exampleDialogue}`;
       }
 
       if (state.view === 'chat' && bot) {
-        const msgs = state.chats[bot.id] || [];
+        const chatKey = getActiveChatKey();
+        const msgs = state.chats[chatKey] || [];
+        const chatMetaTitle = state.chatMeta[chatKey]?.title || 'Основной чат';
         const lastModelIdx = getLastModelMsgIndex(msgs);
         const persona = getActivePersona();
         const t = getTokenStats(bot);
@@ -1894,11 +2039,16 @@ ${bot.exampleDialogue}`;
                   ${bot.avatar ? `<img src="${bot.avatar}" class="w-full h-full object-cover" />` : `<span>🤖</span>`}
                 </div>
                 <div>
-                  <div class="font-semibold text-white leading-tight">${escapeHtml(bot.name)}</div>
+                  <div class="font-semibold text-white leading-tight flex items-center gap-2">
+                    <span>${escapeHtml(bot.name)}</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300">${escapeHtml(chatMetaTitle)}</span>
+                  </div>
                   <div class="text-[11px] text-zinc-400">~${t.total} токенов • ${state.settings.model === 'gemini-hydrogen-4' ? 'Hydrogen 4' : 'Flash'}</div>
                 </div>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="branchCurrentChat()" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-purple-600/25 border border-white/10 text-xs text-zinc-200" title="Создать ветку от текущего чата">⑂ Ветка</button>
+                <button onclick="startNewChat('${bot.id}')" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-purple-600/25 border border-white/10 text-xs text-zinc-200" title="Начать новый чат с этим ботом">+ Новый</button>
                 <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/30 border border-white/10">
                   <div class="w-5 h-5 rounded-md overflow-hidden bg-purple-900/50 flex items-center justify-center shrink-0">
                     ${persona?.avatar ? `<img src="${persona.avatar}" class="w-full h-full object-cover" />` : `<span class="text-[10px]">👤</span>`}
@@ -1968,7 +2118,7 @@ ${bot.exampleDialogue}`;
                 </div>` : ''}
               <div class="flex items-end gap-2">
                 <button onclick="document.getElementById('file-chat-img').click()" class="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 shrink-0" title="Прикрепить фото в чат">🖼</button>
-                <textarea id="chat-input" rows="1" oninput="autoResizeChatInput(this)" onkeydown="handleChatKeydown(event)" placeholder="Напишите действие или реплику..." class="flex-1 max-h-48 min-h-[46px] overflow-y-auto rounded-xl bg-black/40 border border-white/10 focus:border-purple-500/60 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none resize-none leading-relaxed"></textarea>
+                <textarea id="chat-input" rows="1" oninput="autoResizeChatInput(this)" onkeydown="handleChatKeydown(event)" placeholder="Напишите действие, реплику или (OOC: ...)..." class="flex-1 max-h-48 min-h-[46px] overflow-y-auto rounded-xl bg-black/40 border border-white/10 focus:border-purple-500/60 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none resize-none leading-relaxed"></textarea>
                 <button onclick="sendMessage()" class="p-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white shrink-0 font-bold">➤</button>
               </div>
             </div>
@@ -2021,7 +2171,10 @@ ${bot.exampleDialogue}`;
         state.activeBotId = bots[0].id;
 
         const chats = await dbGetAll(STORE_CHATS);
-        chats.forEach((c) => { state.chats[c.botId] = c.messages || []; });
+        chats.forEach((c) => {
+          state.chats[c.botId] = c.messages || [];
+          if (c.meta) state.chatMeta[c.botId] = c.meta;
+        });
 
         let personas = await dbGetAll(STORE_PERSONAS);
         if (!personas.length) {
