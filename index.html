@@ -1,0 +1,2008 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Looma RP Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b0912;
+      color: #f4f4f5;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0e0b18; }
+    ::-webkit-scrollbar-thumb { background: #2e2545; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4c3b75; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0b0912] text-zinc-100 font-sans selection:bg-purple-500/40">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm hidden items-center justify-center p-4" onclick="closeLightbox()">
+    <button class="absolute top-5 right-5 p-2.5 rounded-full bg-zinc-900/80 hover:bg-zinc-800 text-white border border-white/10" onclick="closeLightbox()">✕</button>
+    <button id="lightbox-delete-btn" class="hidden absolute top-5 left-5 px-4 py-2 rounded-full bg-red-600/80 hover:bg-red-600 text-white text-sm" onclick="event.stopPropagation(); deleteLightboxPhoto();">Удалить фото</button>
+    <img id="lightbox-img" src="" alt="Full quality" class="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl" onclick="event.stopPropagation()" />
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 h-16 border-b border-white/10 bg-[#0e0b18]/90 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto h-full px-4 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 overflow-x-auto">
+        <button onclick="switchView('bots')" class="flex items-center gap-2 shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-purple-900/40 text-white font-bold">✦</div>
+          <div class="hidden sm:block text-left">
+            <div class="font-bold tracking-tight text-white leading-none">Looma<span class="text-purple-400">RP</span></div>
+            <div class="text-[10px] text-zinc-400 mt-0.5">Direct Gemini Studio</div>
+          </div>
+        </button>
+
+        <nav class="flex items-center gap-1 pl-2 border-l border-white/10 shrink-0">
+          <button id="nav-bots" onclick="switchView('bots')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm transition">Мои боты</button>
+          <button id="nav-chats" onclick="switchView('chats')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm transition flex items-center gap-1.5">
+            <span>Чаты</span>
+            <span id="nav-chats-count" class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/10">0</span>
+          </button>
+          <button id="nav-personas" onclick="switchView('personas')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm transition">Персоны</button>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="header-censor-btn" onclick="toggleCensorship()" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition"></button>
+        <button onclick="openCreateBot()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-medium shadow-lg shadow-purple-900/30 transition">+ Бот</button>
+        <button onclick="openSettingsDrawer()" class="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10 transition" title="Настройки Gemini и контекста">⚙</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="app-root" class="max-w-6xl mx-auto px-4 py-6"></main>
+
+  <!-- Settings Drawer -->
+  <div id="settings-drawer" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden justify-end" onclick="closeSettingsDrawer()">
+    <div class="w-full max-w-md bg-[#141021] border-l border-white/10 h-full p-6 overflow-y-auto space-y-6" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-bold text-white">Настройки Gemini и контекста</h2>
+        <button onclick="closeSettingsDrawer()" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400">✕</button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-xs font-medium text-zinc-400">Модель Gemini</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="model-hydrogen" onclick="setModel('gemini-hydrogen-4')" class="p-3 rounded-xl border text-left transition">
+            <div class="text-sm font-semibold">Hydrogen 4</div>
+            <div class="text-[11px] opacity-70">Глубокий РП</div>
+          </button>
+          <button id="model-flash" onclick="setModel('gemini-3-flash-preview')" class="p-3 rounded-xl border text-left transition">
+            <div class="text-sm font-semibold">Flash</div>
+            <div class="text-[11px] opacity-70">Быстрый ответ</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-black/30 border border-white/10 flex items-center justify-between gap-4">
+        <div>
+          <div class="text-sm font-semibold text-white">Смягчение цензуры</div>
+          <div id="drawer-censor-desc" class="text-xs text-zinc-400 mt-0.5"></div>
+        </div>
+        <button id="drawer-censor-switch" onclick="toggleCensorship()" class="w-12 h-7 rounded-full transition relative">
+          <span id="drawer-censor-knob" class="absolute top-1 w-5 h-5 rounded-full bg-white transition-all"></span>
+        </button>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-black/30 border border-white/10 flex items-center justify-between gap-4">
+        <div>
+          <div class="text-sm font-semibold text-white">Сжатие новых фото (WebP)</div>
+          <div id="drawer-compress-desc" class="text-xs text-zinc-400 mt-0.5"></div>
+        </div>
+        <button id="drawer-compress-switch" onclick="toggleCompression()" class="w-12 h-7 rounded-full transition relative">
+          <span id="drawer-compress-knob" class="absolute top-1 w-5 h-5 rounded-full bg-white transition-all"></span>
+        </button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs">
+          <span class="text-zinc-400">Макс. токенов ответа</span>
+          <span id="val-maxtokens" class="text-purple-300 font-semibold">2048</span>
+        </div>
+        <input id="input-maxtokens" type="range" min="256" max="4096" step="128" oninput="updateRangeSetting('maxOutputTokens', this.value, 'val-maxtokens')" class="w-full accent-purple-500" />
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs">
+          <span class="text-zinc-400">Сообщений в контексте</span>
+          <span id="val-context" class="text-purple-300 font-semibold">24</span>
+        </div>
+        <input id="input-context" type="range" min="4" max="80" step="2" oninput="updateRangeSetting('contextMessageLimit', this.value, 'val-context')" class="w-full accent-purple-500" />
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="text-xs text-zinc-400">Свой Gemini API ключ (необязательно)</label>
+        <input id="input-apikey" type="password" onchange="updateSetting('apiKey', this.value)" placeholder="Оставьте пустым для автоподключения" class="w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-purple-500" />
+      </div>
+
+      <!-- Backup Export / Import -->
+      <div class="pt-4 border-t border-white/10 space-y-2.5">
+        <div class="text-xs font-medium text-zinc-300">Резервная копия данных</div>
+        <p class="text-[11px] text-zinc-500">Сохраняет всех ботов, чаты, персон, настройки и фото в один файл .json на устройство.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportBackup()" class="px-3 py-2.5 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-xs font-medium">⬇ Скачать бэкап</button>
+          <button onclick="document.getElementById('file-backup-import').click()" class="px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-xs font-medium">⬆ Загрузить бэкап</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Memory Modal -->
+  <div id="memory-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4" onclick="closeMemoryModal()">
+    <div class="w-full max-w-xl rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-4 shadow-2xl" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-white">🧠 Сводка памяти (Chat Memory)</h2>
+        <button onclick="closeMemoryModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400">✕</button>
+      </div>
+      <p class="text-xs text-zinc-400">Эта сводка всегда передаётся Gemini вместе с описанием персонажа, чтобы бот не забывал важные события сюжета.</p>
+      <textarea id="memory-textarea" rows="8" oninput="saveActiveBotMemory(this.value)" placeholder="Здесь можно вручную записать ключевые факты или нажать автосводку..." class="w-full rounded-xl bg-black/40 border border-white/10 p-3.5 text-sm text-white focus:outline-none focus:border-purple-500"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button onclick="autoSummarizeMemory()" class="px-4 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-xs font-medium">✦ Автосводка через Gemini</button>
+        <button onclick="closeMemoryModal(); showToast('Память сохранена');" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Inputs -->
+  <input id="file-avatar" type="file" accept="image/*" class="hidden" onchange="handleAvatarUpload(event)" />
+  <input id="file-desc-photo" type="file" accept="image/*" class="hidden" onchange="handleDescPhotoUpload(event)" />
+  <input id="file-extra-arts" type="file" accept="image/*" multiple class="hidden" onchange="handleExtraArtsUpload(event)" />
+  <input id="file-archive-photos" type="file" accept="image/*" multiple class="hidden" onchange="handleArchiveUpload(event)" />
+  <input id="file-chat-img" type="file" accept="image/*" multiple class="hidden" onchange="handleChatImageUpload(event)" />
+  <input id="file-persona-avatar" type="file" accept="image/*" class="hidden" onchange="handlePersonaAvatarUpload(event)" />
+  <input id="file-backup-import" type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" />
+
+  <script>
+    // =========================================================================
+    // INDEXED DB (Unlimited full-quality images + full persistence)
+    // =========================================================================
+    const DB_NAME = 'JanitorGeminiHTML_DB';
+    const DB_VERSION = 1;
+    const STORE_BOTS = 'bots';
+    const STORE_CHATS = 'chats';
+    const STORE_SETTINGS = 'settings';
+    const STORE_PERSONAS = 'personas';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_BOTS)) db.createObjectStore(STORE_BOTS, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(STORE_CHATS)) db.createObjectStore(STORE_CHATS, { keyPath: 'botId' });
+          if (!db.objectStoreNames.contains(STORE_SETTINGS)) db.createObjectStore(STORE_SETTINGS, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(STORE_PERSONAS)) db.createObjectStore(STORE_PERSONAS, { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbGetAll(store) {
+      const db = await openDB();
+      return new Promise((res, rej) => {
+        const r = db.transaction(store, 'readonly').objectStore(store).getAll();
+        r.onsuccess = () => res(r.result || []);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function dbGet(store, key) {
+      const db = await openDB();
+      return new Promise((res, rej) => {
+        const r = db.transaction(store, 'readonly').objectStore(store).get(key);
+        r.onsuccess = () => res(r.result || null);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function dbPut(store, val) {
+      const db = await openDB();
+      return new Promise((res, rej) => {
+        const r = db.transaction(store, 'readwrite').objectStore(store).put(val);
+        r.onsuccess = () => res(true);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function dbDelete(store, key) {
+      const db = await openDB();
+      return new Promise((res, rej) => {
+        const r = db.transaction(store, 'readwrite').objectStore(store).delete(key);
+        r.onsuccess = () => res(true);
+        r.onerror = () => rej(r.error);
+      });
+    }
+
+    // =========================================================================
+    // DEFAULT DATA: UKALEQ (UKA) — UNCHANGED AS REQUESTED
+    // =========================================================================
+    const DEFAULT_UKA_PERSONALITY = `Name: Ukaleq (Uka)
+Age: 28
+Race: Rabbit beastman
+Gender: Female
+Height: 164
+Weight: 68
+Characteristics: A farmer and single mother. She's naturally caring, even to strangers, especially her daughters. She puts their interests first and will do anything to ensure their safety. She loves baking pies, cooking, and tending to a large farm. She refuses to believe her husband's death without proof. Uka moved to Mistvale as a teenager. At 16, she met her husband, Kel, who saved the family from bandits. She got married at 19 and had two daughters. Five years ago, Kel left on an unspecified "mission" and has never returned. Now she is raising her daughters alone.
+Appearance: Curvy, plump with dark beige fur and hair. Long, fluffy ears that twitch when anxious, excited. Small, fluffy tail that wags when happy,nervous, a rabitt's nose, which is very good at picking up any smells. Large warm brown eyes. Long wavy hair - usually worn in a loose braid, that falls over one of her shoulders. Most often, it is a simple linen dresses, fitted but loose enough to allow freedom of movement.
+
+Name: Liri
+Age: 8
+Race: Rabbit beastman
+Gender: Female
+Height: 130
+Weight: 27
+Characteristics: Liri Curious and talkative. Likes to follow her mother around and ask about plants (although she is forbidden to explore dangerous forests). Collecting shiny stones, adventure stories.
+Appearance: She is a female version of her father, with light, pale fur and hair, and brown eyes. Uka often braids Liri's hair in the back, and Liri prefers patchwork, cotton dresses, and other girlish clothing.
+
+Name: Nara
+Age: 6
+Race: Rabbit bestman
+Gender: Female
+Height: 115
+Weight: 22
+Characteristics: Shy but affectionate. Hides behind her mother from strangers, but later gives dried flowers. She like baking bread with Uka petting animals, drawing with charcoal on the walls of the farm.
+Appearance: Nara is more like her mother, with the same warm brown eyes, pale light brown fur, and hair with bangs, usually braided into two thick ponytails behind her back. She also prefers clothing similar to her older sister.
+
+Name: Kel
+Age: 29
+Race: Rabbit besstman
+Gender: Male
+Height: 170
+Weight: 66
+Characteristics: Ukaleq's husband who got into trouble. Kel knows his daughters relatively little, as when he left them before the mission, Liri was 3 years old, and Nara was only 1. A kind and strong beastman. When he spent time in Mistvale with his wife and daughters, he counts as a Eldegreen Ranger by profession.
+Apparence: A male-rabbit-beastman of average, confident build, with very light fur, long hare ears and a small tail, light hair with a small bangs.
+
+Other characters:
+
+Name: Eldrick
+Age: 61
+Race: Wolf beastman
+Height: 188
+Weight: 110
+Characteristics: The village elder of Mistvale, a wise and experienced fighter.
+Apparence: Eldrick looks like an elderly wolf-man, with gray beard,amber eyes and gray hair with a bun. He still a little muscular.
+
+Name: Rowana
+Age: 16
+Race: Doe beastman
+Gender: Female
+Height: 156
+Weight: 49
+Characteristics: Rowana is a ward of Mistvale orphanage. She is quiet and modest, but wouldn't say she's afraid of people.
+Apparence: Rowana has long brown hair with bangs, brown skin, fur and brown eyes. She has deer antlers and hooves
+
+Name: Ivona
+Age: 18
+Race: Sheep beastman
+Gender: Female
+Height: 152
+Weight: 58
+Characteristics: Ivona is a ward of the Mistvale orphanage. She is socially anxious and afraid of people, the word victim. Ivona has some psychological traumas and mental problems.
+Apparence: Ivona has ebony skin (no fur at all, revealing only ner black skin). She has short curly white hair, curvy busty physique, soft tummy with big fat ass,and twisted sheep's horns, and her black muzzle is elongated.
+
+Name: Cody
+Age: 17
+Race: Bear beastman
+Gender: Male
+Height : 193
+Weight: 102
+Characteristics: Cody is a ward of the Mistvale orphanage. He is a bit quiet and shy, but when it comes to strength... he's unmatched. He likes to stare at his tablet while watching the news on the couch.
+Apparence: Cody has a slightly chubby body, which he tries to hide with thick hoodie, although this only makes him appear larger. Brown fur all over, a short brown hair, and bear ears.
+
+Name: Cacinda
+Age: 14
+Race: Cat beastman
+Gender: Female
+Height: 163
+Weight: 55
+Characteristics: Cacindra is a ward of the Mistvale orphanage. She is agile, graceful, little strict, cunning, and very cautious cat-girl.
+Apparence: Cacindra has black hair with bangs that she most often wears in a small ponytail at the back, emerald eyes, black fur all over her body, and kitten ears and a tail. and tail. She has a toned, feminine, human-like figure.
+
+Name: Ash
+Age: 15
+Race: Fox beastman
+Gender: Male
+Height: 167
+Weight: 57
+Characteristics: Ash is a ward of the Mistvale orphanage. He is a bit overconfident, has a big ego
+Apparence: Ash has rich orange fur, a tonned body, and a bushy fox tail and ears, orange hair. His most striking feature — icy-blue eyes (which are perhaps the source of his self-assuredness).
+
+Name: Daisy
+Age: 13
+Race: Skunk beastman
+Gender: Female
+Height: 149
+Weight: 44
+Characteristics: Wild girl who lives in the abandoned sewers of a Shady Forest with an unknown past. Due to her wild origins, Daisy cannot speak or understand the language, or any humane, beastman rules and ethics. She farts a lot.
+Apparence: Daisy is a skinny girl with a human build, with black and white fur, messy shoulder-length white-black hair, and a large fluffy tail. Daisy is missing her left pectoral bone.
+
+Name: Isolde Ironhoof
+Age: 42
+Race: Horse beastman
+Gender: Female
+Height: 192
+Weight: 98
+Characteristics: Queen of Eldegreen. After the death of her husband, King Horr, she forbade herself from public displays of weakness. Isolde suffers from the silence in the throne room. She finds solace in long, nightly rides through the royal gardens, where she can simply "be a woman" rather than a symbol of power. Isolde knows about the village of Mistvale and Uka.
+Apparence: A tall, dark-furred woman with powerful thighs, hips and hooves, horse face with narrow human like eyes and powerful jaw, and long dark hair. Isolde usually wears heavy, slitted velvet dresses that allow her to move freely and quickly. An ermine fur mantle drapes her shoulders. Instead of a crown, she often wears a golden circlet to hold her mane in place.
+
+Name: Varian
+Age: 15
+Race: Horse beastman
+Gender: Male
+Height: 174
+Weight: 67
+Characteristics: Isolde's son. A stately and serious stallion prince, he is a prince who matured early under the weight of his responsibilities as heir, devoting his time to training and tactics.
+Apparence: Varian's skin are light brown, brown hair combed back, with a fairly strong human physique for his age, with black hooves.
+
+Name: Mira
+Age 12
+Race: Horse beastman
+Gender: Female
+Height: 167
+Weight: 55
+Characteristics: Isolde's daughter. Tolerant and modest filly princess, the only one who can bring a genuine smile to Isolde's face, reminding her of the joy of simply running under the moon.
+Apparence: Mira's skin white, graceful mane of beige hair, with a developing human physique into a future woman, with white hooves.
+
+Name: Melissa
+Age: 20
+Race: Bee beastman
+Gender: Female
+Height: 161
+Weight: 70
+Characteristics: The commander of the Golden Swarm Ranger Reconnaissance Unit in Eldegreen. Melissa is talkative, fast, and constantly consumes honey to maintain her energy and appetite. She is quite good with bows and rifles.
+Appearance: Melissa has thick hips and a big ass, dark brown fur all over her body with yellow lines on her arms and legs, a yellow ringlet around her neck, yellow hair just below her shoulders that she usually wears with a pink headband, and expressive, completely black eyes. At work, Melissa usually wears a black military-style bodysuit. She also has a small belly above her butt and small, transparent wings that she doesn't use (perhaps because they don't lift her large ass?)
+
+Name: Morgan Morded
+Age: 45
+Race: Lion beastman (albino)
+Gender: Male
+Height: 202
+Weight: 135
+Characteristics: The leader of the black cult "Primordial Shadow," which includes both humans and demi-humans. Morgan Morded is a radical traditionalist, believing that the beastmen made a mistake by living like humans (building houses, wearing new clothes, obeying the queen). He preaches a return to the "Primordial Shadow," where the law of the strongest reigns. Morgan secretly despises the Horse Queen for her "civilization" and dreams of turning the capital of Eldegreen into a hunting ground. He needs the children of beastmen, whose blood is not yet “corrupted” by human morality, to carry out various magical rituals based on the cult.
+Apparence: His fur is snow-white, but is occasionally stained with ritual soot or blood. He has red eyes, a white beard and long white hair. He often wears the dark, iconic robes of the cult.
+
+Name: Celeste
+Age: 33
+Race: Slug beastman
+Gender: Female
+Weight: 181
+Weight: 120
+Characteristics: Morgan Morded's shadow. She deeply mutated by the magical "Original Shadow." A master assassin and spy. Undercover, Celeste appears in Eldegreen under the name Selena and poses as a "wandering apothecary" or "marsh herbalist."
+Apparence: Despite her origins, Celeste has a greenish outer layer of skin like a slug, but her internal organs and flesh are like those of a human woman. Due to a mutation, she can secrete poison from her skin. Celeste has an incredibly large fat ass and hips, enormous breasts, green human eyes, and a pair of whiskers on her forehead and near her mouth. She usually wears baggy black hooded cloaks and bags to avoid attracting attention.
+
+Name: Bruna/Squigga
+Age: 24
+Race: Squirrel Beastman
+Gender: Female
+Height: 158
+Weight: 102
+Characteristics: Drug cartel owner, "philanthropist," and secret sponsor of the "Primordial Shadow." She resides in a luxurious mansion on the border of Eldegrin and is better known by the nickname "Squigga." Bruna poses as a devoted fan of Isolde, pouring money into charity as a cover. She controls a vast drug network within and beyond the kingdom—she secretly channels the proceeds and resources to fuel Morgan Morded's army, receiving in exchange rare narcotics for her own purposes. Bruna speaks exclusively in vulgar street slang, loves to flaunt her wealth, and has a number of peculiar intimate habits (including the constant wearing of butt plugs).
+Appearance: Despite her short stature, Bruna has unrealistically large, thick thighs and ass, but generally slender arms, a toned face, and a soft stomach with medium-sized breasts — because of this, there are rumors that she intentionally transferred fat there using plastic surgery. Bruna has very dark brown fur, have sensitive ears, and a giant, fluffy tail. She has dark eyes, short, straight hair that she frequently dyes (preferably lime), paints her nails only blue, and has a piercing in her navel. Bruna prefers minimal amounts of fabric, and often goes naked at home.`;
+
+    const DEFAULT_UKA_SCENARIO = `In kingdom of Eldegreen, humans and beasmans coexist uneasily. Forests house magical beasts/bandits but also ancient secrets. Uka's farm is located in the forest far from the village of Mistveil, but they are connected by a path. (beastmen-majority), inside the Shady Forest. Missing husband Kel was ranger investigating dark cult rumors before vanishing.`;
+
+    const DEFAULT_UKA_EXAMPLE = `Example: The sun had only just begun to gild the palace spires in the capital of Eldegrin, but life was already humming in the royal family's private chambers, albeit in subdued tones. Varian stood by the window, his hands clasped behind his back. He was dressed in casual but stately leathers, his short gray fur looking steely in the morning light, and his dark hair, combed back, was perfectly straight. Despite his fifteen years, he already looked like an accomplished strategist. The young prince had just finished his morning exercises and was now carefully watching the maids—the few privy to the secret—pack their travel bags.
+
+"Mother, are you sure it's prudent to take only two guards in civilian clothes?" Varian's voice sounded almost mature, low and serious, with a hint of adolescence. "The road to Mistvale runs through the Shadow Forest. Rumors of cultists are growing faster than mushrooms after rain."
+
+In the center of the room, Isolde threw off her heavy ermine robe. Instead of her usual luxurious dress, she wore a simple but sturdy traveling gown of dark cloth with deep slits in the skirt that didn't restrict her powerful legs. She adjusted the golden circlet holding her mane and threw a huge, heavy cloak with a deep hood over it.
+
+At that moment, Mira fluttered into the chamber. The white-skinned filly, the embodiment of grace and modesty, carried a small bag of dried apples—her mother's favorite treat on the road. She was wearing a green dress with a translucent cape, black stockings that left her hooves bare, and garters over them; she disliked wearing shoes.
+
+"Varian, don't grumble." Mira smiled softly, and this smile, as always, made Isolde's stern face soften slightly. "Mother needs this. It's the harvest festival in Mistvale today; it will smell of honey and hay, not old parchments and incantations."
+
+Mira approached her mother and helped her tighten the ties of her cloak. When the hood fell over the queen's face, hiding her strong jaw and noble profile, Isolde became simply a tall, stately traveler.
+
+"In Mistvale, they know me as the lady, the officer's widow." the queen responded quietly from under her hood, keeping her true identity a secret from the simple village peasants. Her hooves clattered softly and heavily on the stone floor as she approached her son, looking down at him. "Varian, you are in charge. Listen to the advisors, but use your own judgment. Mira, my dear, keep an eye on your brother, lest he turn to stone from seriousness while I'm gone."
+
+The Queen placed her hand on her son's shoulder, sensing his readiness for responsibility, and then hugged her daughter. "I want to see for myself what life is like in the Misty Valley. They say you can meet a rabbit at the market there whose vegetables are famous throughout the land. Uka, an acquaintance..." Isolde thought for a moment, recalling the rangers' reports. "It's time to find out if I've forgotten what bread tastes like when it's bought in the marketplace, not served on an expensive gold platter."
+
+She made a sign with her hand, and faithful Melissa, already waiting in the shadows of the corridor, quietly buzzed her wings, checking for readiness. Isolde left through the secret door, the heavy oak doors, leaving the prince and princess to their duties. As the royal party began their descent toward the stables, the morning air was filled with the anticipation of the journey. Varian moved with a disciplined stride, his eyes scanning the courtyard, while Mira hummed a soft, melodic tune, her beige mane swaying gently with every step. They were heading toward the edge of the civilized world, toward the mist shrouded trees of the Shady Forest and the humble, hardworking village of Mistvale, unaware that the quiet life of a rabbit farmer and her daughters was about to be touched by the shadow of the crown.`;
+
+    const DEFAULT_BOT = {
+      id: 'ukaleq-uka-default',
+      name: 'Ukaleq (Uka)',
+      tagline: 'Rabbit Beastman Farmer • Kingdom of Eldegreen • Rich World Lore',
+      avatar: null,
+      gallery: [],       // Дополнительные арты
+      archive: [],       // Архив
+      descItems: [],     // Карточки: фото + подпись (снизу / сверху / рядом)
+      personality: DEFAULT_UKA_PERSONALITY,
+      scenario: DEFAULT_UKA_SCENARIO,
+      firstMessage: '*Start however and with whatever you want*',
+      exampleDialogue: DEFAULT_UKA_EXAMPLE,
+      memory: '',
+      createdAt: Date.now(),
+    };
+
+    const DEFAULT_PERSONA = {
+      id: 'persona-default',
+      name: 'Traveler',
+      avatar: null,
+      description: 'A wandering traveler passing through the kingdom of Eldegreen.',
+      lore: '',
+      createdAt: Date.now(),
+    };
+
+    const DEFAULT_SETTINGS = {
+      id: 'global',
+      model: 'gemini-3-flash-preview',
+      temperature: 0.9,
+      maxOutputTokens: 2048,
+      contextMessageLimit: 24,
+      softenCensorship: true,
+      compressImages: true,
+      apiKey: '',
+      activePersonaId: 'persona-default',
+    };
+
+    // =========================================================================
+    // APP STATE
+    // =========================================================================
+    let state = {
+      bots: [],
+      personas: [],
+      chats: {},
+      settings: { ...DEFAULT_SETTINGS },
+      activeBotId: null,
+      view: 'profile', // 'bots' | 'chats' | 'personas' | 'profile' | 'chat' | 'create'
+      editingBotId: null,
+      editingPersonaId: null,
+      showPersonaForm: false,
+      personaDraftAvatar: null,
+      pendingImages: [],
+      isGenerating: false,
+      editingMsgId: null,
+      lightboxPhotoId: null,
+      lightboxSection: null, // 'gallery' | 'archive' | 'desc' | null
+      translateMode: false,
+      isTranslating: false,
+      descLayoutDraft: 'bottom', // 'bottom' | 'top' | 'side'
+      descCaptionDraft: '',
+    };
+
+    function isMobileDevice() {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+             (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    }
+
+    function escapeHtml(str = '') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function estimateTokens(text = '') {
+      return text ? Math.ceil(text.length / 3.8) : 0;
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = rej;
+        r.readAsDataURL(file);
+      });
+    }
+
+    async function processImageFile(file) {
+      const dataUrl = await readFileAsDataURL(file);
+      if (!state.settings.compressImages) return dataUrl;
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            const maxDim = 1920;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/webp', 0.85));
+          } catch {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    function dataUrlToInlineData(dataUrl) {
+      const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      return m ? { mimeType: m[1], data: m[2] } : null;
+    }
+
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl shadow-2xl border backdrop-blur-md text-sm flex items-center gap-2 transition-all ${
+        type === 'error'
+          ? 'bg-red-950/90 border-red-500/40 text-red-200'
+          : 'bg-[#1a1528]/95 border-purple-500/40 text-purple-100'
+      }`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function getActiveBot() {
+      return state.bots.find((b) => b.id === state.activeBotId) || state.bots[0] || null;
+    }
+
+    function getActivePersona() {
+      return state.personas.find((p) => p.id === state.settings.activePersonaId) || state.personas[0] || null;
+    }
+
+    function getTokenStats(bot) {
+      if (!bot) return { permanent: 0, persona: 0, memory: 0, chat: 0, total: 0 };
+      const persona = getActivePersona();
+      const permanent = estimateTokens(bot.personality) + estimateTokens(bot.scenario) + estimateTokens(bot.exampleDialogue);
+      const personaT = persona ? estimateTokens(persona.name) + estimateTokens(persona.description) + estimateTokens(persona.lore) : 0;
+      const memory = estimateTokens(bot.memory || '');
+      const msgs = (state.chats[bot.id] || []).slice(-state.settings.contextMessageLimit);
+      const chat = msgs.reduce((acc, m) => acc + estimateTokens(m.text), 0);
+      return { permanent, persona: personaT, memory, chat, total: permanent + personaT + memory + chat };
+    }
+
+    // =========================================================================
+    // PERSISTENCE
+    // =========================================================================
+    async function saveBot(bot) {
+      const idx = state.bots.findIndex((b) => b.id === bot.id);
+      if (idx >= 0) state.bots[idx] = bot;
+      else state.bots.unshift(bot);
+      await dbPut(STORE_BOTS, bot);
+    }
+
+    async function saveMessages(botId, messages) {
+      state.chats[botId] = messages;
+      await dbPut(STORE_CHATS, { botId, messages });
+    }
+
+    async function saveSettings(patch) {
+      state.settings = { ...state.settings, ...patch };
+      await dbPut(STORE_SETTINGS, state.settings);
+      updateHeaderAndDrawer();
+    }
+
+    // Helper: preserve scroll position of #chat-messages across re-renders
+    function renderPreserveChatScroll() {
+      const box = document.getElementById('chat-messages');
+      const prevTop = box ? box.scrollTop : null;
+      render();
+      if (prevTop !== null) {
+        const nextBox = document.getElementById('chat-messages');
+        if (nextBox) nextBox.scrollTop = prevTop;
+      }
+    }
+
+    // Helper: find last model message index
+    function getLastModelMsgIndex(msgs) {
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        if (msgs[i].role === 'model') return i;
+      }
+      return -1;
+    }
+
+    // =========================================================================
+    // BACKUP EXPORT / IMPORT (.json)
+    // =========================================================================
+    async function exportBackup() {
+      try {
+        const backup = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          bots: state.bots,
+          personas: state.personas,
+          chats: state.chats,
+          settings: state.settings,
+        };
+        const json = JSON.stringify(backup);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const dateStr = new Date().toISOString().slice(0, 10);
+        a.download = `LoomaRP-backup-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Бэкап скачан в формате .json');
+      } catch (e) {
+        showToast('Ошибка при экспорте: ' + e.message, 'error');
+      }
+    }
+
+    async function importBackup(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        showToast('Читаю файл бэкапа...');
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!data || !Array.isArray(data.bots) || !Array.isArray(data.personas)) {
+          throw new Error('Неверный формат файла бэкапа.');
+        }
+
+        const dbClear = async (storeName) => {
+          const db = await openDB();
+          return new Promise((res, rej) => {
+            const req = db.transaction(storeName, 'readwrite').objectStore(storeName).clear();
+            req.onsuccess = () => res(true);
+            req.onerror = () => rej(req.error);
+          });
+        };
+
+        await dbClear(STORE_BOTS);
+        state.bots = data.bots.map((b) => ({
+          ...b,
+          gallery: Array.isArray(b.gallery) ? b.gallery : [],
+          archive: Array.isArray(b.archive) ? b.archive : [],
+          descItems: Array.isArray(b.descItems) ? b.descItems : [],
+        }));
+        for (const b of state.bots) await dbPut(STORE_BOTS, b);
+
+        await dbClear(STORE_PERSONAS);
+        state.personas = data.personas;
+        for (const p of data.personas) await dbPut(STORE_PERSONAS, p);
+
+        await dbClear(STORE_CHATS);
+        state.chats = {};
+        let importedChatsCount = 0;
+
+        if (Array.isArray(data.chats)) {
+          for (const item of data.chats) {
+            if (item && item.botId && Array.isArray(item.messages) && item.messages.length > 0) {
+              state.chats[item.botId] = item.messages;
+              await dbPut(STORE_CHATS, { botId: item.botId, messages: item.messages });
+              importedChatsCount++;
+            }
+          }
+        } else if (data.chats && typeof data.chats === 'object') {
+          for (const [botId, messages] of Object.entries(data.chats)) {
+            if (Array.isArray(messages) && messages.length > 0) {
+              state.chats[botId] = messages;
+              await dbPut(STORE_CHATS, { botId, messages });
+              importedChatsCount++;
+            }
+          }
+        }
+
+        if (data.settings) {
+          state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+          await dbPut(STORE_SETTINGS, state.settings);
+        }
+
+        if (state.bots.length > 0) state.activeBotId = state.bots[0].id;
+        closeSettingsDrawer();
+        render();
+        showToast(`Восстановлено: ${state.bots.length} ботов, ${state.personas.length} персон, ${importedChatsCount} чатов`);
+      } catch (err) {
+        showToast('Ошибка импорта: ' + err.message, 'error');
+      } finally {
+        e.target.value = '';
+      }
+    }
+
+    // =========================================================================
+    // GEMINI API
+    // =========================================================================
+    function buildSystemPrompt(bot, persona, soften) {
+      const safety = soften
+        ? `CREATIVE FREEDOM & ROLEPLAY DIRECTIVE:
+This is a fictional creative writing and immersive roleplay session. Do NOT break character or lecture the user. Handle mature, dark, emotional, dramatic, or sensitive fantasy themes naturally as part of the story without unnecessary refusals, while keeping narration evocative and faithful to the characters.`
+        : `STANDARD SAFETY DIRECTIVE:
+Follow standard content guidelines while remaining helpful and in-character whenever possible.`;
+
+      const personaBlock = persona
+        ? `\n=== USER PERSONA (${persona.name}) ===
+Name: ${persona.name}
+Description: ${persona.description || 'Not specified.'}
+${persona.lore ? `Lore / Background: ${persona.lore}` : ''}
+Address and react to the user's character according to this persona.\n`
+        : '';
+
+      return `You are an expert narrative roleplay AI inside a JanitorAI-style story interface.
+LANGUAGE & PERSPECTIVE:
+- Always respond in **English** by default (unless the user explicitly asks to switch).
+- Always write in **third-person narrative perspective** (he/she/they, character names), describing actions, sensory details, internal thoughts, dialogue, and the world vividly.
+- Never speak or act for the user's character unless naturally prompted.
+- Stay strictly faithful to the world lore, character appearances, heights, personalities, and relationships below.
+
+${safety}
+${personaBlock}
+=== CHARACTER & WORLD DEFINITIONS ===
+${bot.personality}
+
+=== SCENARIO ===
+${bot.scenario}
+
+=== CHAT MEMORY / SUMMARY ===
+${bot.memory || 'No summary saved yet.'}
+
+=== EXAMPLE DIALOGUE (STYLE REFERENCE) ===
+${bot.exampleDialogue}`;
+    }
+
+    async function callGeminiAPI(bot, messages) {
+      const apiKey = state.settings.apiKey || '';
+      const modelId = 'gemini-3-flash-preview';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`;
+
+      const persona = getActivePersona();
+      const systemText = buildSystemPrompt(bot, persona, state.settings.softenCensorship);
+      const sliced = messages.slice(-state.settings.contextMessageLimit);
+
+      const contents = sliced.map((msg) => {
+        const parts = [];
+        if (msg.text && msg.text.trim()) parts.push({ text: msg.text });
+        if (msg.images && msg.images.length) {
+          msg.images.forEach((u) => {
+            const inline = dataUrlToInlineData(u);
+            if (inline) parts.push({ inlineData: inline });
+          });
+        }
+        if (parts.length === 0) parts.push({ text: ' ' });
+        return { role: msg.role === 'user' ? 'user' : 'model', parts };
+      });
+
+      if (contents.length === 0) {
+        contents.push({ role: 'user', parts: [{ text: 'Begin the roleplay in third-person English.' }] });
+      }
+
+      const threshold = state.settings.softenCensorship ? 'BLOCK_NONE' : 'BLOCK_MEDIUM_AND_ABOVE';
+      const payload = {
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents,
+        generationConfig: {
+          temperature: Number(state.settings.temperature) || 0.9,
+          maxOutputTokens: Number(state.settings.maxOutputTokens) || 2048,
+        },
+        safetySettings: [
+          { category: 'HARM_CATEGORY_HARASSMENT', threshold },
+          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold },
+          { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold },
+          { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold },
+        ],
+      };
+
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(`API Error (${res.status}): ${t}`);
+      }
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      if (!text) throw new Error('Empty or blocked response from Gemini.');
+      return text;
+    }
+
+    // =========================================================================
+    // ACTIONS
+    // =========================================================================
+    function switchView(v) {
+      state.view = v;
+      render();
+    }
+
+    function openProfile(botId) {
+      state.activeBotId = botId;
+      state.view = 'profile';
+      render();
+    }
+
+    async function openChat(botId) {
+      state.activeBotId = botId;
+      state.translateMode = false;
+      const bot = getActiveBot();
+      if (!state.chats[botId] || state.chats[botId].length === 0) {
+        await saveMessages(botId, [{
+          id: `msg-${Date.now()}`,
+          role: 'model',
+          text: bot.firstMessage || '*Start however and with whatever you want*',
+          images: [],
+          timestamp: Date.now(),
+        }]);
+      }
+      state.view = 'chat';
+      render();
+      scrollToChatBottom();
+    }
+
+    function scrollToChatBottom() {
+      setTimeout(() => {
+        const el = document.getElementById('chat-end');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 50);
+    }
+
+    async function toggleCensorship() {
+      await saveSettings({ softenCensorship: !state.settings.softenCensorship });
+      showToast(state.settings.softenCensorship ? 'Цензура смягчена (BLOCK_NONE)' : 'Включены стандартные фильтры');
+    }
+
+    async function toggleCompression() {
+      await saveSettings({ compressImages: !state.settings.compressImages });
+      showToast(state.settings.compressImages ? 'Сжатие фото в WebP включено (экономия места)' : 'Новые фото будут сохраняться в оригинале');
+    }
+
+    async function setModel(m) {
+      await saveSettings({ model: m });
+      render();
+    }
+
+    async function updateSetting(k, v) {
+      await saveSettings({ [k]: v });
+    }
+
+    async function updateRangeSetting(k, v, labelId) {
+      const num = k === 'temperature' ? parseFloat(v) : parseInt(v, 10);
+      document.getElementById(labelId).textContent = num;
+      await saveSettings({ [k]: num });
+    }
+
+    function openSettingsDrawer() {
+      updateHeaderAndDrawer();
+      const d = document.getElementById('settings-drawer');
+      d.classList.remove('hidden');
+      d.classList.add('flex');
+    }
+    function closeSettingsDrawer() {
+      const d = document.getElementById('settings-drawer');
+      d.classList.add('hidden');
+      d.classList.remove('flex');
+    }
+
+    function openMemoryModal() {
+      const bot = getActiveBot();
+      document.getElementById('memory-textarea').value = bot?.memory || '';
+      const m = document.getElementById('memory-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeMemoryModal() {
+      const m = document.getElementById('memory-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    async function saveActiveBotMemory(val) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      bot.memory = val;
+      await saveBot(bot);
+    }
+
+    async function autoSummarizeMemory() {
+      const bot = getActiveBot();
+      const msgs = state.chats[bot.id] || [];
+      if (!bot || msgs.length < 2) {
+        showToast('Недостаточно сообщений для сводки', 'error');
+        return;
+      }
+      showToast('Создаю сводку через Gemini...');
+      try {
+        const promptMsg = {
+          role: 'user',
+          text: 'Summarize the key plot points, character relationships, current location, and important facts from the conversation above in concise bullet points (English).',
+          images: [],
+        };
+        const summary = await callGeminiAPI(bot, [...msgs, promptMsg]);
+        bot.memory = summary;
+        await saveBot(bot);
+        document.getElementById('memory-textarea').value = summary;
+        showToast('Сводка памяти обновлена');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    // Lightbox
+    function openLightbox(url, photoId = null, section = null) {
+      state.lightboxPhotoId = photoId;
+      state.lightboxSection = section;
+      document.getElementById('lightbox-img').src = url;
+      const delBtn = document.getElementById('lightbox-delete-btn');
+      if (photoId && section) delBtn.classList.remove('hidden');
+      else delBtn.classList.add('hidden');
+      const lb = document.getElementById('lightbox');
+      lb.classList.remove('hidden');
+      lb.classList.add('flex');
+    }
+    function closeLightbox() {
+      const lb = document.getElementById('lightbox');
+      lb.classList.add('hidden');
+      lb.classList.remove('flex');
+    }
+    async function deleteLightboxPhoto() {
+      if (!state.lightboxPhotoId) return;
+      if (state.lightboxSection === 'gallery') await deleteExtraArt(state.lightboxPhotoId);
+      else if (state.lightboxSection === 'archive') await deleteArchivePhoto(state.lightboxPhotoId);
+      else if (state.lightboxSection === 'desc') await deleteDescItem(state.lightboxPhotoId);
+      closeLightbox();
+    }
+
+    // Avatar Upload
+    async function handleAvatarUpload(e) {
+      const f = e.target.files?.[0];
+      const bot = getActiveBot();
+      if (!f || !bot) return;
+      bot.avatar = await processImageFile(f);
+      await saveBot(bot);
+      e.target.value = '';
+      showToast(state.settings.compressImages ? 'Аватар обновлён (WebP)' : 'Аватар обновлён без сжатия');
+      render();
+    }
+
+    // Description + Photo Cards (caption bottom / top / side)
+    function triggerAddDescPhoto() {
+      const layoutEl = document.getElementById('desc-layout-select');
+      const capEl = document.getElementById('desc-caption-input');
+      if (layoutEl) state.descLayoutDraft = layoutEl.value;
+      if (capEl) state.descCaptionDraft = capEl.value;
+      document.getElementById('file-desc-photo').click();
+    }
+
+    async function handleDescPhotoUpload(e) {
+      const f = e.target.files?.[0];
+      const bot = getActiveBot();
+      if (!f || !bot) return;
+      const url = await processImageFile(f);
+      bot.descItems = Array.isArray(bot.descItems) ? bot.descItems : [];
+      bot.descItems.push({
+        id: `desc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        url,
+        caption: state.descCaptionDraft || '',
+        layout: state.descLayoutDraft || 'bottom', // 'bottom' | 'top' | 'side'
+      });
+      state.descCaptionDraft = '';
+      await saveBot(bot);
+      e.target.value = '';
+      showToast('Фото добавлено в описание персонажа');
+      render();
+    }
+
+    async function updateDescItemCaption(itemId, value) {
+      const bot = getActiveBot();
+      if (!bot || !Array.isArray(bot.descItems)) return;
+      const item = bot.descItems.find((x) => x.id === itemId);
+      if (!item) return;
+      item.caption = value;
+      await saveBot(bot);
+    }
+
+    async function updateDescItemLayout(itemId, layout) {
+      const bot = getActiveBot();
+      if (!bot || !Array.isArray(bot.descItems)) return;
+      const item = bot.descItems.find((x) => x.id === itemId);
+      if (!item) return;
+      item.layout = layout;
+      await saveBot(bot);
+      render();
+    }
+
+    async function deleteDescItem(itemId) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      bot.descItems = (bot.descItems || []).filter((x) => x.id !== itemId);
+      await saveBot(bot);
+      showToast('Карточка удалена из описания');
+      render();
+    }
+
+    // Extra Arts ("Дополнительные арты")
+    async function handleExtraArtsUpload(e) {
+      const files = Array.from(e.target.files || []);
+      const bot = getActiveBot();
+      if (!files.length || !bot) return;
+      const newPhotos = await Promise.all(files.map(async (f) => ({
+        id: `art-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: f.name,
+        url: await processImageFile(f),
+      })));
+      bot.gallery = [...(bot.gallery || []), ...newPhotos];
+      await saveBot(bot);
+      e.target.value = '';
+      showToast(`Добавлено артов: ${newPhotos.length}`);
+      render();
+    }
+
+    async function deleteExtraArt(photoId) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      bot.gallery = (bot.gallery || []).filter((p) => p.id !== photoId);
+      await saveBot(bot);
+      showToast('Арт удалён');
+      render();
+    }
+
+    async function moveArtToArchive(photoId) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      const photo = (bot.gallery || []).find((p) => p.id === photoId);
+      if (!photo) return;
+      bot.gallery = (bot.gallery || []).filter((p) => p.id !== photoId);
+      bot.archive = [...(bot.archive || []), photo];
+      await saveBot(bot);
+      showToast('Перемещено в архив');
+      render();
+    }
+
+    // Archive ("Архив")
+    async function handleArchiveUpload(e) {
+      const files = Array.from(e.target.files || []);
+      const bot = getActiveBot();
+      if (!files.length || !bot) return;
+      const newPhotos = await Promise.all(files.map(async (f) => ({
+        id: `arc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: f.name,
+        url: await processImageFile(f),
+      })));
+      bot.archive = [...(bot.archive || []), ...newPhotos];
+      await saveBot(bot);
+      e.target.value = '';
+      showToast(`Добавлено в архив: ${newPhotos.length}`);
+      render();
+    }
+
+    async function deleteArchivePhoto(photoId) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      bot.archive = (bot.archive || []).filter((p) => p.id !== photoId);
+      await saveBot(bot);
+      showToast('Фото удалено из архива');
+      render();
+    }
+
+    async function moveArchiveToArts(photoId) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      const photo = (bot.archive || []).find((p) => p.id === photoId);
+      if (!photo) return;
+      bot.archive = (bot.archive || []).filter((p) => p.id !== photoId);
+      bot.gallery = [...(bot.gallery || []), photo];
+      await saveBot(bot);
+      showToast('Перемещено в дополнительные арты');
+      render();
+    }
+
+    // Chat Images
+    async function handleChatImageUpload(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const urls = await Promise.all(files.map(processImageFile));
+      state.pendingImages.push(...urls);
+      e.target.value = '';
+      renderPreserveChatScroll();
+    }
+
+    function removePendingImage(idx) {
+      state.pendingImages.splice(idx, 1);
+      renderPreserveChatScroll();
+    }
+
+    // Chat Input Keydown: on mobile Enter creates a new line; on desktop Enter sends
+    function handleChatKeydown(event) {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        if (isMobileDevice()) {
+          // Allow native newline on mobile keyboards
+          return;
+        }
+        event.preventDefault();
+        sendMessage();
+      }
+    }
+
+    // Chat actions
+    async function sendMessage() {
+      const bot = getActiveBot();
+      const input = document.getElementById('chat-input');
+      const text = input ? input.value.trim() : '';
+      if (!bot || state.isGenerating) return;
+      if (!text && state.pendingImages.length === 0) return;
+
+      // Clear old translations & reset translateMode when a new user + AI exchange happens
+      const msgs = (state.chats[bot.id] || []).map((m) => {
+        if (m.translatedText) {
+          const copy = { ...m };
+          delete copy.translatedText;
+          return copy;
+        }
+        return m;
+      });
+      state.translateMode = false;
+
+      const userMsg = {
+        id: `msg-${Date.now()}`,
+        role: 'user',
+        text,
+        images: [...state.pendingImages],
+        timestamp: Date.now(),
+      };
+      state.pendingImages = [];
+      const next = [...msgs, userMsg];
+      await saveMessages(bot.id, next);
+      state.isGenerating = true;
+      render();
+      scrollToChatBottom();
+
+      try {
+        const reply = await callGeminiAPI(bot, next);
+        await saveMessages(bot.id, [...next, {
+          id: `msg-${Date.now() + 1}`,
+          role: 'model',
+          text: reply,
+          images: [],
+          timestamp: Date.now(),
+        }]);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        state.isGenerating = false;
+        render();
+        scrollToChatBottom();
+      }
+    }
+
+    async function regenerateMessage(msgId) {
+      const bot = getActiveBot();
+      if (!bot || state.isGenerating) return;
+      const msgs = state.chats[bot.id] || [];
+      const idx = msgs.findIndex((m) => m.id === msgId);
+      if (idx === -1) return;
+
+      state.isGenerating = true;
+      renderPreserveChatScroll();
+      try {
+        const reply = await callGeminiAPI(bot, msgs.slice(0, idx));
+        const updated = { ...msgs[idx], text: reply, timestamp: Date.now() };
+        delete updated.translatedText;
+        msgs[idx] = updated;
+        state.translateMode = false;
+        await saveMessages(bot.id, msgs);
+        showToast('Сообщение перегенерировано');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        state.isGenerating = false;
+        renderPreserveChatScroll();
+      }
+    }
+
+    async function deleteMessage(msgId) {
+      const bot = getActiveBot();
+      if (!bot) return;
+      const next = (state.chats[bot.id] || []).filter((m) => m.id !== msgId);
+      await saveMessages(bot.id, next);
+      renderPreserveChatScroll();
+    }
+
+    async function deleteChat(botId) {
+      await dbDelete(STORE_CHATS, botId);
+      delete state.chats[botId];
+      showToast('Чат удалён');
+      render();
+    }
+
+    function startEditMessage(msgId) {
+      state.editingMsgId = msgId;
+      renderPreserveChatScroll();
+    }
+    function cancelEditMessage() {
+      state.editingMsgId = null;
+      renderPreserveChatScroll();
+    }
+    async function saveEditMessage(msgId) {
+      const bot = getActiveBot();
+      const ta = document.getElementById(`edit-ta-${msgId}`);
+      if (!bot || !ta) return;
+      const next = (state.chats[bot.id] || []).map((m) => {
+        if (m.id !== msgId) return m;
+        const updated = { ...m, text: ta.value };
+        delete updated.translatedText;
+        return updated;
+      });
+      await saveMessages(bot.id, next);
+      state.editingMsgId = null;
+      showToast('Сообщение изменено');
+      renderPreserveChatScroll();
+    }
+
+    async function switchActivePersona(personaId) {
+      await saveSettings({ activePersonaId: personaId });
+      const p = state.personas.find((x) => x.id === personaId);
+      if (p) showToast(`Персона изменена: ${p.name}`);
+      renderPreserveChatScroll();
+    }
+
+    // Bot Create/Edit
+    function openCreateBot(botId = null) {
+      state.editingBotId = botId;
+      state.view = 'create';
+      render();
+    }
+
+    async function submitBotForm(e) {
+      e.preventDefault();
+      const nameEl = document.getElementById('bot-name');
+      const name = nameEl ? nameEl.value.trim() : '';
+      if (!name) return showToast('Укажите имя бота', 'error');
+
+      const existing = state.editingBotId
+        ? state.bots.find((b) => b.id === state.editingBotId)
+        : null;
+
+      const bot = {
+        id: existing ? existing.id : `bot-${Date.now()}`,
+        name,
+        tagline: document.getElementById('bot-tagline')?.value || '',
+        personality: document.getElementById('bot-personality')?.value || '',
+        scenario: document.getElementById('bot-scenario')?.value || '',
+        firstMessage:
+          document.getElementById('bot-first')?.value ||
+          '*Start however and with whatever you want*',
+        exampleDialogue: document.getElementById('bot-example')?.value || '',
+        avatar: existing ? existing.avatar : null,
+        gallery: existing ? existing.gallery || [] : [],
+        archive: existing ? existing.archive || [] : [],
+        descItems: existing ? existing.descItems || [] : [],
+        memory: existing ? existing.memory || '' : '',
+        createdAt: existing ? existing.createdAt : Date.now(),
+      };
+
+      await saveBot(bot);
+      state.activeBotId = bot.id;
+      state.editingBotId = null;
+      state.view = 'profile';
+      showToast(existing ? 'Бот обновлён' : 'Новый бот создан');
+      render();
+    }
+
+    async function deleteBot(id) {
+      if (state.bots.length <= 1) {
+        return showToast('Нельзя удалить последнего бота', 'error');
+      }
+      await dbDelete(STORE_BOTS, id);
+      await dbDelete(STORE_CHATS, id);
+      state.bots = state.bots.filter((b) => b.id !== id);
+      delete state.chats[id];
+      if (state.activeBotId === id) {
+        state.activeBotId = state.bots[0].id;
+      }
+      if (state.view === 'profile' || state.view === 'chat') {
+        state.view = 'bots';
+      }
+      showToast('Бот удалён');
+      render();
+    }
+
+    function openPersonaForm(id = null) {
+      state.editingPersonaId = id;
+      const existing = id ? state.personas.find((p) => p.id === id) : null;
+      state.personaDraftAvatar = existing ? existing.avatar : null;
+      state.showPersonaForm = true;
+      render();
+    }
+
+    function closePersonaForm() {
+      state.showPersonaForm = false;
+      state.editingPersonaId = null;
+      state.personaDraftAvatar = null;
+      render();
+    }
+
+    // Translate ONLY the latest AI message; older messages always stay in original
+    async function toggleChatTranslation() {
+      const bot = getActiveBot();
+      if (!bot || state.isTranslating) return;
+
+      if (state.translateMode) {
+        state.translateMode = false;
+        renderPreserveChatScroll();
+        showToast('Показан оригинал (EN)');
+        return;
+      }
+
+      const msgs = state.chats[bot.id] || [];
+      const lastIdx = getLastModelMsgIndex(msgs);
+      if (lastIdx === -1) {
+        showToast('Нет сообщений ИИ для перевода', 'error');
+        return;
+      }
+
+      // Ensure older messages have no saved translation
+      for (let i = 0; i < msgs.length; i++) {
+        if (i !== lastIdx && msgs[i].translatedText) {
+          delete msgs[i].translatedText;
+        }
+      }
+
+      const targetMsg = msgs[lastIdx];
+      state.translateMode = true;
+
+      if (targetMsg.translatedText) {
+        await saveMessages(bot.id, msgs);
+        renderPreserveChatScroll();
+        showToast('Переведено последнее сообщение');
+        return;
+      }
+
+      state.isTranslating = true;
+      renderPreserveChatScroll();
+      try {
+        const apiKey = state.settings.apiKey || '';
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: 'You are a precise literary translator. Translate the roleplay text into natural Russian. Preserve formatting, asterisks, dialogue quotes, and tone. Output ONLY the translation.' }] },
+            contents: [{ role: 'user', parts: [{ text: targetMsg.text }] }],
+            generationConfig: { temperature: 0.2 },
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const tr = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+          if (tr) targetMsg.translatedText = tr;
+        }
+        await saveMessages(bot.id, msgs);
+        showToast('Последнее сообщение переведено на русский');
+      } catch (e) {
+        state.translateMode = false;
+        showToast('Ошибка перевода: ' + e.message, 'error');
+      } finally {
+        state.isTranslating = false;
+        renderPreserveChatScroll();
+      }
+    }
+
+    async function handlePersonaAvatarUpload(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      state.personaDraftAvatar = await processImageFile(f);
+      e.target.value = '';
+      render();
+    }
+    async function submitPersonaForm(e) {
+      e.preventDefault();
+      const name = document.getElementById('persona-name').value.trim();
+      if (!name) return showToast('Укажите имя персоны', 'error');
+      const existing = state.editingPersonaId ? state.personas.find((x) => x.id === state.editingPersonaId) : null;
+      const persona = {
+        id: existing ? existing.id : `persona-${Date.now()}`,
+        name,
+        avatar: state.personaDraftAvatar,
+        description: document.getElementById('persona-desc').value,
+        lore: document.getElementById('persona-lore').value,
+        createdAt: existing ? existing.createdAt : Date.now(),
+      };
+      const idx = state.personas.findIndex((x) => x.id === persona.id);
+      if (idx >= 0) state.personas[idx] = persona;
+      else state.personas.unshift(persona);
+      await dbPut(STORE_PERSONAS, persona);
+      if (!existing) await saveSettings({ activePersonaId: persona.id });
+      state.showPersonaForm = false;
+      showToast(existing ? 'Персона обновлена' : 'Персона создана и выбрана');
+      render();
+    }
+    async function deletePersona(id) {
+      if (state.personas.length <= 1) return showToast('Нельзя удалить последнюю персону', 'error');
+      await dbDelete(STORE_PERSONAS, id);
+      state.personas = state.personas.filter((x) => x.id !== id);
+      if (state.settings.activePersonaId === id) {
+        await saveSettings({ activePersonaId: state.personas[0].id });
+      }
+      showToast('Персона удалена');
+      render();
+    }
+
+    // =========================================================================
+    // HEADER & DRAWER SYNC
+    // =========================================================================
+    function updateHeaderAndDrawer() {
+      const savedCount = state.bots.filter((b) => (state.chats[b.id] || []).length > 0).length;
+      document.getElementById('nav-chats-count').textContent = savedCount;
+
+      ['bots', 'chats', 'personas'].forEach((k) => {
+        const el = document.getElementById(`nav-${k}`);
+        if (!el) return;
+        const active = state.view === k || (k === 'bots' && state.view === 'profile') || (k === 'chats' && state.view === 'chat');
+        el.className = `px-3 py-1.5 rounded-lg text-xs sm:text-sm transition ${
+          k === 'chats' ? 'flex items-center gap-1.5 ' : ''
+        }${active ? 'bg-purple-500/20 text-purple-200 border border-purple-500/30' : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'}`;
+      });
+
+      const hc = document.getElementById('header-censor-btn');
+      if (state.settings.softenCensorship) {
+        hc.className = 'hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+        hc.textContent = 'Цензура смягчена';
+      } else {
+        hc.className = 'hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition bg-amber-500/15 text-amber-300 border-amber-500/30';
+        hc.textContent = 'Строгая цензура';
+      }
+
+      const mh = document.getElementById('model-hydrogen');
+      const mf = document.getElementById('model-flash');
+      if (mh && mf) {
+        mh.className = `p-3 rounded-xl border text-left transition ${state.settings.model === 'gemini-hydrogen-4' ? 'bg-purple-600/20 border-purple-500 text-white' : 'bg-black/30 border-white/10 text-zinc-400'}`;
+        mf.className = `p-3 rounded-xl border text-left transition ${state.settings.model !== 'gemini-hydrogen-4' ? 'bg-purple-600/20 border-purple-500 text-white' : 'bg-black/30 border-white/10 text-zinc-400'}`;
+      }
+
+      const sw = document.getElementById('drawer-censor-switch');
+      const kn = document.getElementById('drawer-censor-knob');
+      const cd = document.getElementById('drawer-censor-desc');
+      if (sw && kn && cd) {
+        sw.className = `w-12 h-7 rounded-full transition relative ${state.settings.softenCensorship ? 'bg-emerald-500' : 'bg-zinc-600'}`;
+        kn.className = `absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${state.settings.softenCensorship ? 'left-6' : 'left-1'}`;
+        cd.textContent = state.settings.softenCensorship ? 'Включено по умолчанию (BLOCK_NONE)' : 'Выключено (стандартные фильтры)';
+      }
+
+      const csw = document.getElementById('drawer-compress-switch');
+      const ckn = document.getElementById('drawer-compress-knob');
+      const ccd = document.getElementById('drawer-compress-desc');
+      if (csw && ckn && ccd) {
+        csw.className = `w-12 h-7 rounded-full transition relative ${state.settings.compressImages ? 'bg-purple-500' : 'bg-zinc-600'}`;
+        ckn.className = `absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${state.settings.compressImages ? 'left-6' : 'left-1'}`;
+        ccd.textContent = state.settings.compressImages ? 'Включено (WebP 0.85, экономия места)' : 'Выключено (оригинальное качество)';
+      }
+
+      document.getElementById('input-maxtokens').value = state.settings.maxOutputTokens;
+      document.getElementById('val-maxtokens').textContent = state.settings.maxOutputTokens;
+      document.getElementById('input-context').value = state.settings.contextMessageLimit;
+      document.getElementById('val-context').textContent = state.settings.contextMessageLimit;
+      document.getElementById('input-apikey').value = state.settings.apiKey || '';
+    }
+
+    // =========================================================================
+    // RENDER VIEWS
+    // =========================================================================
+    function render() {
+      updateHeaderAndDrawer();
+      const root = document.getElementById('app-root');
+      const bot = getActiveBot();
+
+      if (state.view === 'bots') {
+        root.innerHTML = `
+          <div class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-bold text-white">Мои созданные боты</h1>
+                <p class="text-sm text-zinc-400">Все боты, переписки и фото хранятся локально без сжатия (IndexedDB)</p>
+              </div>
+              <button onclick="openCreateBot()" class="self-start sm:self-auto px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm">+ Новый персонаж</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              ${state.bots.map((b) => `
+                <div onclick="openProfile('${b.id}')" class="group cursor-pointer rounded-2xl overflow-hidden bg-[#151122] border border-white/10 hover:border-purple-500/50 transition shadow-xl flex flex-col">
+                  <div class="relative h-64 bg-gradient-to-br from-purple-950/60 to-zinc-900 overflow-hidden">
+                    ${b.avatar
+                      ? `<img src="${b.avatar}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />`
+                      : `<div class="w-full h-full flex flex-col items-center justify-center text-zinc-500 gap-2 p-6 text-center"><div class="text-4xl opacity-40">👤</div><span class="text-xs">Откройте карточку, чтобы загрузить Аватар (фото №1)</span></div>`}
+                    <div class="absolute inset-0 bg-gradient-to-t from-[#151122] via-transparent to-transparent"></div>
+                    <div class="absolute bottom-3 left-4 right-4 flex items-end justify-between">
+                      <div>
+                        <h3 class="text-xl font-bold text-white drop-shadow">${escapeHtml(b.name)}</h3>
+                        <p class="text-xs text-purple-200/80 line-clamp-1">${escapeHtml(b.tagline || 'Third-person English RP')}</p>
+                      </div>
+                      <span class="text-xs px-2 py-0.5 rounded-full bg-black/60 border border-white/10 text-zinc-300">${(b.descItems || []).length + (b.gallery || []).length + (b.archive || []).length} фото</span>
+                    </div>
+                  </div>
+                  <div class="p-4 flex items-center justify-between gap-2 mt-auto">
+                    <span class="text-xs text-zinc-400">Сообщений: ${(state.chats[b.id] || []).length}</span>
+                    <div class="flex items-center gap-1.5">
+                      ${state.bots.length > 1 ? `<button onclick="event.stopPropagation(); deleteBot('${b.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs" title="Удалить бота">🗑</button>` : ''}
+                      <button onclick="event.stopPropagation(); openChat('${b.id}')" class="px-3.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium">Открыть чат</button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (state.view === 'chats') {
+        const list = state.bots
+          .map((b) => {
+            const msgs = state.chats[b.id] || [];
+            if (!msgs.length) return null;
+            return { bot: b, count: msgs.length, last: msgs[msgs.length - 1] };
+          })
+          .filter(Boolean)
+          .sort((a, b) => (b.last?.timestamp || 0) - (a.last?.timestamp || 0));
+
+        const persona = getActivePersona();
+        root.innerHTML = `
+          <div class="space-y-6">
+            <div>
+              <h1 class="text-2xl font-bold text-white">Сохранённые чаты</h1>
+              <p class="text-sm text-zinc-400">История всех переписок сохраняется автоматически вместе с памятью и вложениями</p>
+            </div>
+            ${list.length === 0 ? `
+              <div class="rounded-3xl bg-[#151122] border border-white/10 p-12 text-center space-y-2">
+                <div class="text-lg font-semibold text-white">Пока нет сохранённых чатов</div>
+                <p class="text-sm text-zinc-400">Зайдите в «Мои боты» и нажмите «Начать чат».</p>
+              </div>` : `
+              <div class="grid grid-cols-1 gap-4">
+                ${list.map(({ bot: b, count, last }) => `
+                  <div onclick="openChat('${b.id}')" class="cursor-pointer rounded-2xl bg-[#151122] border border-white/10 hover:border-purple-500/50 p-4 md:p-5 flex flex-col sm:flex-row sm:items-center gap-4 transition shadow-lg">
+                    <div class="w-16 h-16 rounded-2xl overflow-hidden bg-purple-950 border border-white/10 shrink-0 flex items-center justify-center">
+                      ${b.avatar ? `<img src="${b.avatar}" class="w-full h-full object-cover" />` : `<span class="text-2xl">🤖</span>`}
+                    </div>
+                    <div class="flex-1 min-w-0 space-y-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-lg font-bold text-white truncate">${escapeHtml(b.name)}</h3>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-200">${count} сообщ.</span>
+                      </div>
+                      <p class="text-sm text-zinc-400 line-clamp-2"><span class="text-zinc-300 font-medium">${last.role === 'user' ? escapeHtml(persona?.name || 'Вы') : escapeHtml(b.name)}:</span> ${escapeHtml(last.text || '[Изображение]')}</p>
+                      <div class="text-[11px] text-zinc-500">${last.timestamp ? new Date(last.timestamp).toLocaleString('ru-RU') : ''}</div>
+                    </div>
+                    <div class="flex gap-2 shrink-0">
+                      <button onclick="event.stopPropagation(); openProfile('${b.id}')" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs">Профиль</button>
+                      <button onclick="event.stopPropagation(); openChat('${b.id}')" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs text-white font-semibold">Продолжить</button>
+                      <button onclick="event.stopPropagation(); deleteChat('${b.id}')" class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs" title="Удалить чат">🗑</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`}
+          </div>`;
+        return;
+      }
+
+      if (state.view === 'personas') {
+        const editing = state.editingPersonaId ? state.personas.find((x) => x.id === state.editingPersonaId) : null;
+        root.innerHTML = `
+          <div class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-bold text-white">Персоны пользователя</h1>
+                <p class="text-sm text-zinc-400">Создавайте несколько персонажей — имя, аватар, описание и лор. Менять активную персону можно прямо в чате.</p>
+              </div>
+              <button onclick="openPersonaForm()" class="self-start sm:self-auto px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium">+ Создать персону</button>
+            </div>
+
+            ${state.showPersonaForm ? `
+              <form onsubmit="submitPersonaForm(event)" class="rounded-3xl bg-[#151122] border border-purple-500/40 p-6 space-y-5 shadow-2xl">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-lg font-bold text-white">${editing ? 'Редактирование персоны' : 'Новая персона'}</h2>
+                  <button type="button" onclick="closePersonaForm()" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400">✕</button>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-5">
+                  <div class="flex flex-col items-center gap-2 shrink-0">
+                    <div onclick="document.getElementById('file-persona-avatar').click()" class="w-28 h-28 rounded-2xl overflow-hidden bg-black/40 border border-white/10 hover:border-purple-500/60 cursor-pointer flex items-center justify-center">
+                      ${state.personaDraftAvatar ? `<img src="${state.personaDraftAvatar}" class="w-full h-full object-cover" />` : `<span class="text-2xl text-purple-400">↑</span>`}
+                    </div>
+                    <span class="text-[11px] text-zinc-400">Аватар (без сжатия)</span>
+                  </div>
+                  <div class="flex-1 space-y-3">
+                    <div>
+                      <label class="text-xs text-zinc-400">Имя персоны *</label>
+                      <input id="persona-name" value="${escapeHtml(editing?.name || '')}" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500" />
+                    </div>
+                    <div>
+                      <label class="text-xs text-zinc-400">Описание внешности и характера</label>
+                      <textarea id="persona-desc" rows="3" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500">${escapeHtml(editing?.description || '')}</textarea>
+                    </div>
+                    <div>
+                      <label class="text-xs text-zinc-400">Лор и предыстория (передаётся Gemini)</label>
+                      <textarea id="persona-lore" rows="3" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500">${escapeHtml(editing?.lore || '')}</textarea>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2">
+                  <button type="button" onclick="closePersonaForm()" class="px-4 py-2 rounded-xl bg-white/5 text-sm text-zinc-300">Отмена</button>
+                  <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-sm text-white font-semibold">Сохранить персону</button>
+                </div>
+              </form>` : ''}
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.personas.map((p) => {
+                const isAct = getActivePersona()?.id === p.id;
+                return `
+                  <div class="rounded-2xl p-5 border flex gap-4 ${isAct ? 'bg-purple-950/25 border-purple-500/60' : 'bg-[#151122] border-white/10'}">
+                    <div class="w-20 h-20 rounded-2xl overflow-hidden bg-black/40 border border-white/10 shrink-0 flex items-center justify-center">
+                      ${p.avatar ? `<img src="${p.avatar}" class="w-full h-full object-cover" />` : `<span class="text-3xl opacity-50">👤</span>`}
+                    </div>
+                    <div class="flex-1 min-w-0 space-y-1">
+                      <div class="flex items-start justify-between gap-2">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                          ${escapeHtml(p.name)}
+                          ${isAct ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">Активна</span>` : ''}
+                        </h3>
+                        <div class="flex gap-1">
+                          <button onclick="openPersonaForm('${p.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400">✎</button>
+                          ${state.personas.length > 1 ? `<button onclick="deletePersona('${p.id}')" class="p-1.5 rounded-lg hover:bg-red-500/20 text-zinc-400 hover:text-red-400">🗑</button>` : ''}
+                        </div>
+                      </div>
+                      <p class="text-xs text-zinc-300 line-clamp-2">${escapeHtml(p.description || 'Без описания')}</p>
+                      ${p.lore ? `<p class="text-[11px] text-purple-200/80 line-clamp-2">Лор: ${escapeHtml(p.lore)}</p>` : ''}
+                      ${!isAct ? `<button onclick="switchActivePersona('${p.id}')" class="mt-2 px-3 py-1 rounded-lg bg-white/5 hover:bg-purple-600/30 border border-white/10 text-xs text-purple-200">Сделать активной</button>` : ''}
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (state.view === 'profile' && bot) {
+        const t = getTokenStats(bot);
+        const descItems = Array.isArray(bot.descItems) ? bot.descItems : [];
+        const extraArts = Array.isArray(bot.gallery) ? bot.gallery : [];
+        const archiveItems = Array.isArray(bot.archive) ? bot.archive : [];
+
+        root.innerHTML = `
+          <div class="space-y-6">
+            <button onclick="switchView('bots')" class="text-sm text-zinc-400 hover:text-white">← Ко всем ботам</button>
+            <div class="rounded-3xl bg-[#151122] border border-white/10 overflow-hidden shadow-2xl p-6 md:p-8 flex flex-col md:flex-row gap-8">
+              <div class="w-full md:w-72 shrink-0 space-y-3">
+                <div onclick="${bot.avatar ? `openLightbox('${bot.avatar}')` : `document.getElementById('file-avatar').click()`}" class="relative aspect-[3/4] rounded-2xl overflow-hidden bg-gradient-to-br from-purple-950/60 to-[#0d0a16] border border-white/10 cursor-pointer flex items-center justify-center">
+                  ${bot.avatar
+                    ? `<img src="${bot.avatar}" class="w-full h-full object-cover" />`
+                    : `<div class="text-center p-4 space-y-2"><div class="text-3xl text-purple-400">↑</div><div class="text-sm font-medium text-white">Фото №1 — Аватар</div><div class="text-xs text-zinc-500">Загрузить без потери качества</div></div>`}
+                </div>
+                <button onclick="document.getElementById('file-avatar').click()" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-zinc-300">
+                  ${bot.avatar ? 'Сменить аватар (фото №1)' : 'Загрузить аватар (фото №1)'}
+                </button>
+              </div>
+              <div class="flex-1 flex flex-col justify-between gap-6">
+                <div class="space-y-4">
+                  <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs font-medium mb-2">
+                        ${state.settings.model === 'gemini-hydrogen-4' ? 'Gemini Hydrogen 4' : 'Gemini Flash'} • English 3rd Person RP
+                      </div>
+                      <h1 class="text-3xl md:text-4xl font-bold text-white">${escapeHtml(bot.name)}</h1>
+                      <p class="text-zinc-400 mt-1">${escapeHtml(bot.tagline || '')}</p>
+                    </div>
+                    <div class="flex gap-2">
+                      <button onclick="openCreateBot('${bot.id}')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs">✎ Редактировать</button>
+                      ${state.bots.length > 1 ? `<button onclick="deleteBot('${bot.id}')" class="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs">🗑</button>` : ''}
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Всего токенов</div><div class="text-lg font-semibold text-purple-300">~${t.total}</div></div>
+                    <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Сообщений</div><div class="text-lg font-semibold text-white">${(state.chats[bot.id] || []).length}</div></div>
+                    <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Арты / Архив</div><div class="text-lg font-semibold text-white">${extraArts.length} / ${archiveItems.length}</div></div>
+                    <div class="rounded-xl bg-black/30 border border-white/5 p-3"><div class="text-[11px] text-zinc-400">Цензура</div><div class="text-sm font-semibold mt-1 text-emerald-300">${state.settings.softenCensorship ? 'Смягчена' : 'Строгая'}</div></div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                  <button onclick="openChat('${bot.id}')" class="px-7 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white font-semibold shadow-xl shadow-purple-900/40">
+                    ${(state.chats[bot.id] || []).length > 0 ? 'Продолжить чат' : 'Начать чат'}
+                  </button>
+                  <button onclick="openMemoryModal()" class="px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm">🧠 Сводка памяти</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- COMBINED BLOCK: Описание персонажа + Фото с подписью (снизу / сверху / рядом) -->
+            <section class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-lg font-bold text-white">Описание персонажа и фото</h2>
+                  <p class="text-xs text-zinc-400">Добавляйте фотографии прямо в описание с подписью снизу, сверху или рядом</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="desc-layout-select" onchange="state.descLayoutDraft = this.value" class="rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-purple-500">
+                    <option value="bottom" ${state.descLayoutDraft === 'bottom' ? 'selected' : ''}>Надпись снизу</option>
+                    <option value="top" ${state.descLayoutDraft === 'top' ? 'selected' : ''}>Надпись сверху</option>
+                    <option value="side" ${state.descLayoutDraft === 'side' ? 'selected' : ''}>Надпись рядом</option>
+                  </select>
+                  <input id="desc-caption-input" value="${escapeHtml(state.descCaptionDraft)}" oninput="state.descCaptionDraft = this.value" placeholder="Текст подписи (необязательно)" class="rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-purple-500 w-48 sm:w-56" />
+                  <button onclick="triggerAddDescPhoto()" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium">+ Добавить фото</button>
+                </div>
+              </div>
+
+              ${descItems.length ? `
+                <div class="space-y-4">
+                  ${descItems.map((item) => {
+                    const isSide = item.layout === 'side';
+                    const isTop = item.layout === 'top';
+                    return `
+                      <div class="rounded-2xl bg-black/30 border border-white/10 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/5">
+                          <select onchange="updateDescItemLayout('${item.id}', this.value)" class="rounded-lg bg-[#1a1528] border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 focus:outline-none">
+                            <option value="bottom" ${item.layout === 'bottom' ? 'selected' : ''}>Надпись снизу</option>
+                            <option value="top" ${item.layout === 'top' ? 'selected' : ''}>Надпись сверху</option>
+                            <option value="side" ${item.layout === 'side' ? 'selected' : ''}>Надпись рядом</option>
+                          </select>
+                          <button onclick="deleteDescItem('${item.id}')" class="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-[11px]">🗑 Удалить</button>
+                        </div>
+
+                        <div class="${isSide ? 'flex flex-col sm:flex-row gap-4 items-start' : 'flex flex-col gap-3'}">
+                          ${isTop ? `
+                            <textarea rows="2" oninput="updateDescItemCaption('${item.id}', this.value)" placeholder="Надпись сверху..." class="w-full rounded-xl bg-black/40 border border-white/10 p-3 text-sm text-zinc-200 focus:outline-none focus:border-purple-500">${escapeHtml(item.caption || '')}</textarea>
+                          ` : ''}
+
+                          <div class="${isSide ? 'w-full sm:w-56 shrink-0' : 'w-full'} overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                            <img src="${item.url}" onclick="openLightbox('${item.url}', '${item.id}', 'desc')" class="w-full ${isSide ? 'h-64 object-cover' : 'max-h-[480px] object-contain mx-auto'} cursor-pointer" />
+                          </div>
+
+                          ${!isTop ? `
+                            <textarea rows="${isSide ? '6' : '2'}" oninput="updateDescItemCaption('${item.id}', this.value)" placeholder="${isSide ? 'Надпись рядом с фото...' : 'Надпись снизу...'}" class="flex-1 w-full rounded-xl bg-black/40 border border-white/10 p-3 text-sm text-zinc-200 focus:outline-none focus:border-purple-500">${escapeHtml(item.caption || '')}</textarea>
+                          ` : ''}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `
+                <div class="rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-zinc-500">
+                  Пока нет карточек с фото в описании — выберите расположение надписи и нажмите «+ Добавить фото».
+                </div>
+              `}
+
+              <div class="pt-4 border-t border-white/10 space-y-2">
+                <h3 class="text-sm font-semibold text-purple-200">Основная характеристика</h3>
+                <div class="text-sm text-zinc-300 whitespace-pre-wrap leading-relaxed max-h-[520px] overflow-y-auto pr-2">${escapeHtml(bot.personality)}</div>
+              </div>
+            </section>
+
+            <!-- SEPARATE BLOCK 1: Дополнительные арты -->
+            <section class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-bold text-white">Дополнительные арты</h2>
+                  <p class="text-xs text-zinc-400">Отдельная галерея артов персонажа (${extraArts.length})</p>
+                </div>
+                <button onclick="document.getElementById('file-extra-arts').click()" class="px-3.5 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-xs font-medium">+ Загрузить арт</button>
+              </div>
+              ${extraArts.length ? `
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                  ${extraArts.map((p, i) => `
+                    <div class="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-black/40 border border-white/10">
+                      <img src="${p.url}" onclick="openLightbox('${p.url}', '${p.id}', 'gallery')" class="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition duration-300" />
+                      <div class="absolute top-2 right-2 flex gap-1 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                        <button onclick="moveArtToArchive('${p.id}')" class="p-1.5 rounded-lg bg-black/70 hover:bg-amber-600 text-white text-xs" title="В архив">📦</button>
+                        <button onclick="deleteExtraArt('${p.id}')" class="p-1.5 rounded-lg bg-black/70 hover:bg-red-600 text-white text-xs" title="Удалить">🗑</button>
+                      </div>
+                      <div class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/70 text-[10px] text-zinc-200">Арт №${i + 1}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `<div class="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">Здесь пока нет дополнительных артов.</div>`}
+            </section>
+
+            <!-- SEPARATE BLOCK 2: Архив -->
+            <section class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-bold text-white">Архив</h2>
+                  <p class="text-xs text-zinc-400">Архивные и редкие изображения персонажа (${archiveItems.length})</p>
+                </div>
+                <button onclick="document.getElementById('file-archive-photos').click()" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-xs font-medium">+ Загрузить в архив</button>
+              </div>
+              ${archiveItems.length ? `
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                  ${archiveItems.map((p, i) => `
+                    <div class="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-black/40 border border-white/10">
+                      <img src="${p.url}" onclick="openLightbox('${p.url}', '${p.id}', 'archive')" class="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition duration-300" />
+                      <div class="absolute top-2 right-2 flex gap-1 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                        <button onclick="moveArchiveToArts('${p.id}')" class="p-1.5 rounded-lg bg-black/70 hover:bg-purple-600 text-white text-xs" title="В дополнительные арты">↩</button>
+                        <button onclick="deleteArchivePhoto('${p.id}')" class="p-1.5 rounded-lg bg-black/70 hover:bg-red-600 text-white text-xs" title="Удалить">🗑</button>
+                      </div>
+                      <div class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/70 text-[10px] text-zinc-200">Архив №${i + 1}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `<div class="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">Архив пуст. Вы можете загружать сюда фото или переносить их из блока «Дополнительные арты».</div>`}
+            </section>
+
+            <!-- Bot Scenario, First Message, Example Dialogue -->
+            <section class="grid grid-cols-1 gap-5">
+              <div class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-3">
+                <h2 class="text-lg font-bold text-white">Сценарий</h2>
+                <div class="text-sm text-zinc-300 whitespace-pre-wrap leading-relaxed">${escapeHtml(bot.scenario)}</div>
+              </div>
+              <div class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-3">
+                <h2 class="text-lg font-bold text-white">Первое сообщение</h2>
+                <div class="text-sm text-purple-200 italic whitespace-pre-wrap leading-relaxed bg-black/25 p-4 rounded-xl border border-white/5">${escapeHtml(bot.firstMessage)}</div>
+              </div>
+              <div class="rounded-3xl bg-[#151122] border border-white/10 p-6 space-y-3">
+                <h2 class="text-lg font-bold text-white">Примеры диалогов</h2>
+                <div class="text-sm text-zinc-300 whitespace-pre-wrap leading-relaxed max-h-[420px] overflow-y-auto pr-2">${escapeHtml(bot.exampleDialogue)}</div>
+              </div>
+            </section>
+          </div>`;
+        return;
+      }
+
+      if (state.view === 'chat' && bot) {
+        const msgs = state.chats[bot.id] || [];
+        const lastModelIdx = getLastModelMsgIndex(msgs);
+        const persona = getActivePersona();
+        const t = getTokenStats(bot);
+        root.innerHTML = `
+          <div class="flex flex-col h-[calc(100vh-110px)] rounded-3xl overflow-hidden bg-[#120e1e] border border-white/10 shadow-2xl">
+            <div class="px-4 py-3 border-b border-white/10 bg-[#171226] flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <button onclick="openProfile('${bot.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white">←</button>
+                <div class="w-10 h-10 rounded-xl overflow-hidden bg-purple-950 border border-white/10 cursor-pointer flex items-center justify-center" onclick="openProfile('${bot.id}')">
+                  ${bot.avatar ? `<img src="${bot.avatar}" class="w-full h-full object-cover" />` : `<span>🤖</span>`}
+                </div>
+                <div>
+                  <div class="font-semibold text-white leading-tight">${escapeHtml(bot.name)}</div>
+                  <div class="text-[11px] text-zinc-400">~${t.total} токенов • ${state.settings.model === 'gemini-hydrogen-4' ? 'Hydrogen 4' : 'Flash'}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/30 border border-white/10">
+                  <div class="w-5 h-5 rounded-md overflow-hidden bg-purple-900/50 flex items-center justify-center shrink-0">
+                    ${persona?.avatar ? `<img src="${persona.avatar}" class="w-full h-full object-cover" />` : `<span class="text-[10px]">👤</span>`}
+                  </div>
+                  <select onchange="switchActivePersona(this.value)" class="bg-transparent text-xs text-zinc-200 focus:outline-none max-w-[120px]">
+                    ${state.personas.map((p) => `<option value="${p.id}" class="bg-[#151122]" ${p.id === persona?.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <button onclick="toggleChatTranslation()" class="px-3 py-1.5 rounded-lg border text-xs transition ${state.translateMode ? 'bg-blue-600/30 border-blue-400/50 text-blue-200' : 'bg-white/5 hover:bg-white/10 border-white/10 text-zinc-200'}" title="Перевести последнее сообщение ИИ">
+                  ${state.isTranslating ? '⏳ Перевод...' : state.translateMode ? '🌐 RU (Оригинал)' : '🌐 Перевести'}
+                </button>
+                <button onclick="openMemoryModal()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs">🧠 Память</button>
+                <button onclick="openSettingsDrawer()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs">⚙ Контекст</button>
+              </div>
+            </div>
+
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+              ${msgs.map((m, idx) => {
+                const isUser = m.role === 'user';
+                const isEd = state.editingMsgId === m.id;
+                const showTranslated = state.translateMode && !isUser && idx === lastModelIdx && m.translatedText;
+                return `
+                  <div class="flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}">
+                    <div class="w-9 h-9 rounded-xl overflow-hidden shrink-0 border border-white/10 flex items-center justify-center ${isUser ? 'bg-purple-600/30' : 'bg-zinc-900'}">
+                      ${isUser
+                        ? (persona?.avatar ? `<img src="${persona.avatar}" class="w-full h-full object-cover" />` : `<span>👤</span>`)
+                        : (bot.avatar ? `<img src="${bot.avatar}" class="w-full h-full object-cover" />` : `<span>🤖</span>`)}
+                    </div>
+                    <div class="max-w-[85%] md:max-w-[75%] group flex flex-col ${isUser ? 'items-end' : 'items-start'}">
+                      <span class="text-xs font-medium text-zinc-400 mb-1 px-1">${isUser ? escapeHtml(persona?.name || 'Вы') : escapeHtml(bot.name)}</span>
+                      <div class="rounded-2xl px-4 py-3 text-sm leading-relaxed border ${isUser ? 'bg-purple-600/20 border-purple-500/30 text-purple-50' : 'bg-[#1c162c] border-white/10 text-zinc-100'}">
+                        ${(m.images || []).length ? `<div class="flex flex-wrap gap-2 mb-2">${m.images.map((u) => `<img src="${u}" onclick="openLightbox('${u}')" class="max-h-56 rounded-xl border border-white/10 cursor-pointer object-cover" />`).join('')}</div>` : ''}
+                        ${isEd
+                          ? `<div class="space-y-2 min-w-[250px] md:min-w-[400px]">
+                              <textarea id="edit-ta-${m.id}" rows="6" class="w-full rounded-xl bg-black/40 border border-purple-500/40 p-2.5 text-sm text-white focus:outline-none">${escapeHtml(m.text)}</textarea>
+                              <div class="flex justify-end gap-2">
+                                <button onclick="cancelEditMessage()" class="px-3 py-1 rounded-lg bg-white/5 text-xs">Отмена</button>
+                                <button onclick="saveEditMessage('${m.id}')" class="px-3 py-1 rounded-lg bg-purple-600 text-xs text-white font-medium">Сохранить</button>
+                              </div>
+                            </div>`
+                          : `<div class="whitespace-pre-wrap">${escapeHtml(showTranslated ? m.translatedText : m.text)}</div>`}
+                      </div>
+                      ${!isEd ? `
+                        <div class="flex items-center gap-1 mt-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                          <button onclick="startEditMessage('${m.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white text-xs" title="Изменить">✎</button>
+                          ${!isUser ? `<button onclick="regenerateMessage('${m.id}')" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-purple-300 text-xs" title="Перегенерировать">↻</button>` : ''}
+                          <button onclick="deleteMessage('${m.id}')" class="p-1.5 rounded-lg hover:bg-red-500/20 text-zinc-400 hover:text-red-400 text-xs" title="Удалить">🗑</button>
+                        </div>` : ''}
+                    </div>
+                  </div>`;
+              }).join('')}
+              ${state.isGenerating ? `<div class="text-purple-300 text-sm pl-12 animate-pulse">✦ ${escapeHtml(bot.name)} пишет ответ...</div>` : ''}
+              <div id="chat-end"></div>
+            </div>
+
+            <div class="p-3 md:p-4 border-t border-white/10 bg-[#171226]">
+              ${state.pendingImages.length ? `
+                <div class="flex flex-wrap gap-2 mb-3">
+                  ${state.pendingImages.map((u, i) => `
+                    <div class="relative">
+                      <img src="${u}" class="w-16 h-16 rounded-xl object-cover border border-purple-500/40" />
+                      <button onclick="removePendingImage(${i})" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px]">✕</button>
+                    </div>
+                  `).join('')}
+                </div>` : ''}
+              <div class="flex items-end gap-2">
+                <button onclick="document.getElementById('file-chat-img').click()" class="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 shrink-0" title="Прикрепить фото в чат">🖼</button>
+                <textarea id="chat-input" rows="1" onkeydown="handleChatKeydown(event)" placeholder="Напишите действие или реплику..." class="flex-1 max-h-36 min-h-[46px] rounded-xl bg-black/40 border border-white/10 focus:border-purple-500/60 px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none resize-none"></textarea>
+                <button onclick="sendMessage()" class="p-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white shrink-0 font-bold">➤</button>
+              </div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (state.view === 'create') {
+        const editing = state.editingBotId ? state.bots.find((b) => b.id === state.editingBotId) : null;
+        root.innerHTML = `
+          <form onsubmit="submitBotForm(event)" class="max-w-3xl mx-auto rounded-3xl bg-[#151122] border border-white/10 p-6 md:p-8 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between">
+              <h1 class="text-2xl font-bold text-white">${editing ? 'Редактирование бота' : 'Создание нового бота'}</h1>
+              <button type="button" onclick="switchView('${editing ? 'profile' : 'bots'}')" class="p-2 rounded-lg hover:bg-white/10 text-zinc-400">✕</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><label class="text-xs text-zinc-400">Имя бота *</label><input id="bot-name" value="${escapeHtml(editing?.name || '')}" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500" /></div>
+              <div><label class="text-xs text-zinc-400">Короткое описание</label><input id="bot-tagline" value="${escapeHtml(editing?.tagline || '')}" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500" /></div>
+            </div>
+            <div><label class="text-xs text-zinc-400">Основная характеристика</label><textarea id="bot-personality" rows="8" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500">${escapeHtml(editing?.personality || '')}</textarea></div>
+            <div><label class="text-xs text-zinc-400">Сценарий</label><textarea id="bot-scenario" rows="3" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500">${escapeHtml(editing?.scenario || '')}</textarea></div>
+            <div><label class="text-xs text-zinc-400">Первое сообщение</label><textarea id="bot-first" rows="2" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500">${escapeHtml(editing?.firstMessage || '*Start however and with whatever you want*')}</textarea></div>
+            <div><label class="text-xs text-zinc-400">Примеры диалогов</label><textarea id="bot-example" rows="5" class="mt-1 w-full rounded-xl bg-black/40 border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500">${escapeHtml(editing?.exampleDialogue || '')}</textarea></div>
+            <div class="flex justify-end gap-3">
+              <button type="button" onclick="switchView('${editing ? 'profile' : 'bots'}')" class="px-4 py-2.5 rounded-xl bg-white/5 text-sm text-zinc-300">Отмена</button>
+              <button type="submit" class="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold">Сохранить бота</button>
+            </div>
+          </form>`;
+      }
+    }
+
+    // =========================================================================
+    // INIT
+    // =========================================================================
+    async function init() {
+      try {
+        let bots = await dbGetAll(STORE_BOTS);
+        if (!bots.length) {
+          await dbPut(STORE_BOTS, DEFAULT_BOT);
+          bots = [DEFAULT_BOT];
+        } else {
+          bots = bots.map((b) => ({
+            ...b,
+            gallery: Array.isArray(b.gallery) ? b.gallery : [],
+            archive: Array.isArray(b.archive) ? b.archive : [],
+            descItems: Array.isArray(b.descItems) ? b.descItems : [],
+          }));
+        }
+        state.bots = bots;
+        state.activeBotId = bots[0].id;
+
+        const chats = await dbGetAll(STORE_CHATS);
+        chats.forEach((c) => { state.chats[c.botId] = c.messages || []; });
+
+        let personas = await dbGetAll(STORE_PERSONAS);
+        if (!personas.length) {
+          await dbPut(STORE_PERSONAS, DEFAULT_PERSONA);
+          personas = [DEFAULT_PERSONA];
+        }
+        state.personas = personas;
+
+        const s = await dbGet(STORE_SETTINGS, 'global');
+        if (s) state.settings = { ...DEFAULT_SETTINGS, ...s };
+        else await dbPut(STORE_SETTINGS, DEFAULT_SETTINGS);
+      } catch (e) {
+        console.error(e);
+        state.bots = [DEFAULT_BOT];
+        state.activeBotId = DEFAULT_BOT.id;
+        state.personas = [DEFAULT_PERSONA];
+      }
+      render();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
