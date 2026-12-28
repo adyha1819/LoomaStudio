@@ -118,10 +118,11 @@
 
       <div class="space-y-2">
         <div class="flex justify-between text-xs">
-          <span class="text-zinc-400">Макс. токенов ответа</span>
-          <span id="val-maxtokens" class="text-purple-300 font-semibold">2048</span>
+          <span class="text-zinc-400">Макс. токенов ответа (0 = Авто)</span>
+          <span id="val-maxtokens" class="text-purple-300 font-semibold">Авто</span>
         </div>
-        <input id="input-maxtokens" type="range" min="256" max="4096" step="128" oninput="updateRangeSetting('maxOutputTokens', this.value, 'val-maxtokens')" class="w-full accent-purple-500" />
+        <input id="input-maxtokens" type="range" min="0" max="4096" step="100" oninput="updateRangeSetting('maxOutputTokens', this.value, 'val-maxtokens')" class="w-full accent-purple-500" />
+        <div class="text-[11px] text-zinc-500">При 0 бот сам подбирает длину. При другом значении бот старается логично закончить ответ в заданном объёме без обрывов.</div>
       </div>
 
       <div class="space-y-2">
@@ -316,7 +317,7 @@ Gender: Female
 Height: 163
 Weight: 55
 Characteristics: Cacindra is a ward of the Mistvale orphanage. She is agile, graceful, little strict, cunning, and very cautious cat-girl.
-Apparence: Cacindra has black hair with bangs that she most often wears in a small ponytail at the back, emerald eyes, black fur all over her body, and kitten ears and a tail. and tail. She has a toned, feminine, human-like figure.
+Apparence: Cacindra has black hair with bangs that she most often wears in a small ponytail at the back, emerald eyes, black fur all over her body, and kitten ears and a tail. She has a toned, feminine, human-like figure.
 
 Name: Ash
 Age: 15
@@ -448,7 +449,7 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
       id: 'global',
       model: 'gemini-3-flash-preview',
       temperature: 0.9,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 0, // 0 = Auto (no hard limit)
       contextMessageLimit: 24,
       softenCensorship: true,
       compressImages: true,
@@ -776,7 +777,7 @@ She made a sign with her hand, and faithful Melissa, already waiting in the shad
     }
 
     // =========================================================================
-    // GEMINI API (Mandatory italic formatting + OOC understanding)
+    // GEMINI API (Mandatory italic formatting + OOC + soft length control)
     // =========================================================================
     function buildSystemPrompt(bot, persona, soften) {
       const safety = soften
@@ -793,6 +794,16 @@ ${persona.lore ? `Lore / Background: ${persona.lore}` : ''}
 Address and react to the user's character according to this persona.\n`
         : '';
 
+      const targetTokens = Number(state.settings.maxOutputTokens) || 0;
+      const lengthDirective =
+        targetTokens > 0
+          ? `\nRESPONSE LENGTH & PACING RULE:
+- Aim for approximately **${targetTokens} tokens** (roughly ${Math.max(60, Math.round(targetTokens * 0.72))} words) in your response.
+- Always pace your writing so that the response **finishes naturally and logically** at a complete sentence and scene beat within this target length. Never leave a thought half-finished.\n`
+          : `\nRESPONSE LENGTH & PACING RULE:
+- Choose the most natural response length for the moment (no fixed token limit).
+- Always conclude at a logical, satisfying beat where the user ("you") can respond.\n`;
+
       return `You are an expert narrative roleplay AI inside a JanitorAI-style story interface.
 LANGUAGE & PERSPECTIVE:
 - Always respond in **English** by default (unless the user explicitly asks to switch).
@@ -800,7 +811,7 @@ LANGUAGE & PERSPECTIVE:
 - **ALWAYS address the user's character in second-person ("you", "your", "yourself")** instead of third-person pronouns ("he/she/him/her/his") or repeatedly using the persona's name in narration (use the name only naturally in spoken dialogue when an NPC calls them).
 - **STRICT ANTI-GODMODDING RULE:** NEVER speak, think, feel, act, decide, or react on behalf of the user ("you"). Do not write dialogue for "you", do not assume what "you" do next, and do not move the scene forward past the point where "you" need to respond. Only describe the NPCs' actions, environment, and reactions toward "you".
 - Stay strictly faithful to the world lore, character appearances, heights, personalities, and relationships below.
-
+${lengthDirective}
 OOC (OUT OF CHARACTER) RULE:
 - Understand that text inside \`(OOC: ...)\`, \`((...))\`, \`[OOC: ...]\`, or labeled \`OOC:\` / \`ООС:\` is the **user speaking directly to you outside the roleplay** (questions, corrections, plot directions, tone adjustments, or pacing notes).
 - Never treat OOC text as something spoken or done by the user's in-story character.
@@ -854,13 +865,19 @@ ${bot.exampleDialogue}`;
       }
 
       const threshold = state.settings.softenCensorship ? 'BLOCK_NONE' : 'BLOCK_MEDIUM_AND_ABOVE';
+      const targetTokens = Number(state.settings.maxOutputTokens) || 0;
+      const genConfig = {
+        temperature: Number(state.settings.temperature) || 0.9,
+      };
+      // If user sets a target > 0, give API generous headroom so it never cuts off mid-sentence
+      if (targetTokens > 0) {
+        genConfig.maxOutputTokens = Math.min(8192, Math.max(2048, targetTokens + 1024));
+      }
+
       const payload = {
         systemInstruction: { parts: [{ text: systemText }] },
         contents,
-        generationConfig: {
-          temperature: Number(state.settings.temperature) || 0.9,
-          maxOutputTokens: Number(state.settings.maxOutputTokens) || 2048,
-        },
+        generationConfig: genConfig,
         safetySettings: [
           { category: 'HARM_CATEGORY_HARASSMENT', threshold },
           { category: 'HARM_CATEGORY_HATE_SPEECH', threshold },
@@ -922,7 +939,7 @@ ${bot.exampleDialogue}`;
       }
       state.view = 'chat';
       render();
-      scrollToChatBottom();
+      scrollToChatBottom(true);
     }
 
     async function startNewChat(botId) {
@@ -944,7 +961,7 @@ ${bot.exampleDialogue}`;
       state.view = 'chat';
       showToast(`Создан новый чат: ${title}`);
       render();
-      scrollToChatBottom();
+      scrollToChatBottom(true);
     }
 
     async function branchCurrentChat() {
@@ -965,14 +982,18 @@ ${bot.exampleDialogue}`;
       state.translateMode = false;
       showToast(`Создано разветвление: ${title}`);
       render();
-      scrollToChatBottom();
+      scrollToChatBottom(true);
     }
 
-    function scrollToChatBottom() {
-      setTimeout(() => {
-        const el = document.getElementById('chat-end');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-      }, 50);
+    function scrollToChatBottom(instant = true) {
+      const box = document.getElementById('chat-messages');
+      if (box) {
+        if (instant) {
+          box.scrollTop = box.scrollHeight;
+        } else {
+          box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+        }
+      }
     }
 
     async function toggleCensorship() {
@@ -996,7 +1017,10 @@ ${bot.exampleDialogue}`;
 
     async function updateRangeSetting(k, v, labelId) {
       const num = k === 'temperature' ? parseFloat(v) : parseInt(v, 10);
-      document.getElementById(labelId).textContent = num;
+      const label = document.getElementById(labelId);
+      if (label) {
+        label.textContent = (k === 'maxOutputTokens' && num === 0) ? 'Авто' : num;
+      }
       await saveSettings({ [k]: num });
     }
 
@@ -1281,7 +1305,7 @@ ${bot.exampleDialogue}`;
       await saveMessages(chatKey, next, bot.id);
       state.isGenerating = true;
       render();
-      scrollToChatBottom();
+      scrollToChatBottom(true);
 
       try {
         const reply = await callGeminiAPI(bot, next);
@@ -1297,7 +1321,7 @@ ${bot.exampleDialogue}`;
       } finally {
         state.isGenerating = false;
         render();
-        scrollToChatBottom();
+        scrollToChatBottom(true);
       }
     }
 
@@ -1313,7 +1337,7 @@ ${bot.exampleDialogue}`;
       const targetMsg = msgs[lastIdx];
       state.isGenerating = true;
       renderPreserveChatScroll();
-      scrollToChatBottom();
+      scrollToChatBottom(true);
 
       try {
         const continuePrompt = {
@@ -1338,7 +1362,7 @@ ${bot.exampleDialogue}`;
       } finally {
         state.isGenerating = false;
         renderPreserveChatScroll();
-        scrollToChatBottom();
+        scrollToChatBottom(true);
       }
     }
 
@@ -1655,8 +1679,9 @@ ${bot.exampleDialogue}`;
         ccd.textContent = state.settings.compressImages ? 'Включено (WebP 0.85, экономия места)' : 'Выключено (оригинальное качество)';
       }
 
-      document.getElementById('input-maxtokens').value = state.settings.maxOutputTokens;
-      document.getElementById('val-maxtokens').textContent = state.settings.maxOutputTokens;
+      const mtVal = Number(state.settings.maxOutputTokens) || 0;
+      document.getElementById('input-maxtokens').value = mtVal;
+      document.getElementById('val-maxtokens').textContent = mtVal === 0 ? 'Авто' : mtVal;
       document.getElementById('input-context').value = state.settings.contextMessageLimit;
       document.getElementById('val-context').textContent = state.settings.contextMessageLimit;
       document.getElementById('input-apikey').value = state.settings.apiKey || '';
